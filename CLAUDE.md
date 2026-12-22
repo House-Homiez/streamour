@@ -75,6 +75,7 @@ streamour/
 │   ├── party-rules.ts            # Watch party rules (pure, tested): the room clock, who may manage, input limits
 │   ├── party.ts                  # Watch party rooms, members, guests, chat, snapshots
 │   ├── party-hub.ts              # In-memory live connections per room (SSE fan-out, presence)
+│   ├── file-stream.ts            # fileStream(): a byte range of a file, sent in small pieces (never buffer a video)
 │   ├── media-access.ts           # requireMediaAccess(): members, or a party guest inside their room's show
 │   ├── api-client.ts             # Browser: api() JSON fetch helper for pages
 │   ├── auth.ts                   # Sessions: getSession(), requireSession(), createSession(), ensureOwner()
