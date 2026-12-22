@@ -12,6 +12,16 @@ export interface ChangelogEntry {
 // Newest first. The first entry's version is the current site version.
 export const changelog: ChangelogEntry[] = [
   {
+    version: '3.0.1',
+    date: '2026-12-22',
+    title: 'Large MP4 videos',
+    changes: {
+      fixed: [
+        'Playing an MP4 larger than 2 GB no longer takes the site down for everyone; MP4s of any size also use far less of the server\'s memory',
+      ],
+    },
+  },
+  {
     version: '3.0.0',
     date: '2026-12-03',
     title: 'Everything in reach',

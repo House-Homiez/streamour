@@ -5,6 +5,7 @@ import { existsSync } from 'fs';
 import { resolveMediaPath } from '@/lib/media-path';
 import { requireMediaAccess } from '@/lib/media-access';
 import { thumbnailCachePath } from '@/lib/cache';
+import { fileStream } from '@/lib/file-stream';
 import { spawn } from 'child_process';
 import { Readable } from 'stream';
 
@@ -588,12 +589,8 @@ export async function GET(
       }
 
       const chunkSize = end - start + 1;
-      const fileHandle = await fs.open(filePath, 'r');
-      const buffer = Buffer.alloc(chunkSize);
-      await fileHandle.read(buffer, 0, chunkSize, start);
-      await fileHandle.close();
 
-      return new NextResponse(buffer, {
+      return new NextResponse(fileStream(filePath, start, end), {
         status: 206,
         headers: {
           'Content-Type': contentType,
