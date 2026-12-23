@@ -2,7 +2,8 @@
 // friends on it, its rating, categories and whether it is on the viewer's
 // list. One place builds this so Home, Browse and the show page agree.
 
-import { scanLibrary, type Show } from './library';
+import type { Show } from './library';
+import { showsWithPosters, type ShowWithPoster } from './posters';
 import { episodeKeyFromVideoPath } from './episode-key';
 import {
   categoriesByShow,
@@ -33,13 +34,13 @@ export interface ShowCard {
 }
 
 export interface Catalog {
-  shows: Show[];
+  shows: ShowWithPoster[];
   cards: ShowCard[];
   byName: Map<string, ShowCard>;
 }
 
 export async function buildCatalog(viewerId: string): Promise<Catalog> {
-  const shows = await scanLibrary();
+  const shows = await showsWithPosters();
   const [badges, viewers, ratings, list, categories] = await Promise.all([
     friendBadges(viewerId),
     popularity(),

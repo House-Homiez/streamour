@@ -7,6 +7,8 @@ import { getCacheDir, thumbnailCachePath } from '@/lib/cache';
 import { nearestImageWidth } from '@/lib/images';
 import { requireMediaAccess } from '@/lib/media-access';
 import { getMediaDir, resolveMediaPath } from '@/lib/media-path';
+import { parseUploadedPoster } from '@/lib/poster-rules';
+import { posterImage } from '@/lib/posters';
 
 // One resize at a time per output file, and only a few ffmpeg at once: a page
 // of uncached posters must not start thirty processes on a laptop.
@@ -28,7 +30,10 @@ async function withSlot<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
-function resize(source: string, target: string, width: number): Promise<void> {
+/** A file, or an uploaded poster from the database. */
+type Source = string | { mime: string; data: Uint8Array };
+
+function resize(source: Source, target: string, width: number): Promise<void> {
   return withSlot(async () => {
     await fs.mkdir(path.dirname(target), { recursive: true });
     // Write to a temporary name so a half-written file is never served.
@@ -36,7 +41,10 @@ function resize(source: string, target: string, width: number): Promise<void> {
     await new Promise<void>((resolve, reject) => {
       const ffmpeg = spawn('ffmpeg', [
         '-hide_banner', '-loglevel', 'error', '-y',
-        '-i', source,
+        // Uploaded bytes are only ever read as the type they were checked to be.
+        ...(typeof source === 'string'
+          ? ['-i', source]
+          : ['-f', source.mime === 'image/png' ? 'png_pipe' : 'jpeg_pipe', '-i', 'pipe:0']),
         // Never enlarge; keep the aspect ratio; even height for the encoder.
         '-vf', `scale='min(${width},iw)':-2`,
         '-frames:v', '1',
@@ -45,6 +53,9 @@ function resize(source: string, target: string, width: number): Promise<void> {
       ]);
       ffmpeg.on('close', code => (code === 0 ? resolve() : reject(new Error(`ffmpeg exited with code ${code}`))));
       ffmpeg.on('error', reject);
+      // ffmpeg may stop reading early; its exit code says whether that was a problem.
+      ffmpeg.stdin.on('error', () => {});
+      ffmpeg.stdin.end(typeof source === 'string' ? undefined : source.data);
     });
     await fs.rename(temporary, target);
   });
@@ -61,27 +72,30 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!mediaPath || !/\.(jpe?g|png)$/i.test(mediaPath)) {
     return new NextResponse(null, { status: 404 });
   }
-  // A generated thumbnail in the cache stands in for a file next to the source.
-  const generated = thumbnailCachePath(mediaPath);
-  const source = existsSync(generated) ? generated : mediaPath;
+  const relativePath = path.relative(getMediaDir(), mediaPath);
+  const width = nearestImageWidth(Number(request.nextUrl.searchParams.get('w') ?? 320));
+  const target = path.join(getCacheDir(), 'img', String(width), relativePath) + '.jpg';
+  const madeAt = await fs.stat(target).then(stat => stat.mtimeMs, () => null);
 
-  let sourceStat;
-  try {
-    sourceStat = await fs.stat(source);
-    if (!sourceStat.isFile()) throw new Error('not a file');
-  } catch {
+  let source: Source | null;
+  let fresh: boolean;
+  const poster = parseUploadedPoster(relativePath);
+  if (poster) {
+    // A version of an uploaded poster never changes, so a copy of it is always good.
+    fresh = madeAt !== null;
+    source = fresh ? mediaPath : await posterImage(poster.showName, poster.version);
+  } else {
+    // A generated thumbnail in the cache stands in for a file next to the source.
+    const generated = thumbnailCachePath(mediaPath);
+    source = existsSync(generated) ? generated : mediaPath;
+    const stat = await fs.stat(source).catch(() => null);
+    if (!stat?.isFile()) source = null;
+    fresh = stat !== null && madeAt !== null && madeAt >= stat.mtimeMs;
+  }
+  if (!source) {
     return new NextResponse(null, { status: 404, headers: { 'Cache-Control': 'private, max-age=300' } });
   }
 
-  const width = nearestImageWidth(Number(request.nextUrl.searchParams.get('w') ?? 320));
-  const target = path.join(getCacheDir(), 'img', String(width), path.relative(getMediaDir(), mediaPath)) + '.jpg';
-
-  let fresh = false;
-  try {
-    fresh = (await fs.stat(target)).mtimeMs >= sourceStat.mtimeMs;
-  } catch {
-    // not made yet
-  }
   if (!fresh) {
     let job = inProgress.get(target);
     if (!job) {
@@ -91,7 +105,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     try {
       await job;
     } catch (error) {
-      console.error(`Resizing ${source} failed:`, error);
+      console.error(`Resizing ${relativePath} failed:`, error);
       return new NextResponse(null, { status: 404 });
     }
   }

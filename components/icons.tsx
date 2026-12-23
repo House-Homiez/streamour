@@ -128,6 +128,13 @@ export const CommentIcon = (p: Props) => (
     <path d="M20 12a8 8 0 01-11.800 7L4 20l1.200-3.800A8 8 0 1120 12z" />
   </Icon>
 );
+export const PictureIcon = (p: Props) => (
+  <Icon {...p}>
+    <rect x="3.5" y="4.5" width="17" height="15" rx="2" />
+    <circle cx="9" cy="10" r="1.5" />
+    <path d="M4 17l5-4 3.500 2.500 3.500-3.500 4.500 4" />
+  </Icon>
+);
 export const TrashIcon = (p: Props) => (
   <Icon {...p}>
     <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" />

@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import AppShell from '@/components/AppShell';
 import { FriendFace, friendStatusText } from '@/components/FriendStack';
 import { PosterFallback } from '@/components/PosterCard';
+import PosterEditor from '@/components/PosterEditor';
 import { SaveEpisodeLink, SaveSeasonsButton } from '@/components/SaveButtons';
 import { ListButton, RecommendButton, StartPartyButton } from '@/components/ShowActions';
 import ShowEpisodes, { type EpisodeRow } from '@/components/ShowEpisodes';
@@ -12,6 +13,7 @@ import { buildCatalog, watchUrl } from '@/lib/catalog';
 import { db } from '@/lib/db';
 import { episodeKeyFromVideoPath } from '@/lib/episode-key';
 import { imageSrcSet, imageUrl } from '@/lib/images';
+import { posterState } from '@/lib/poster-rules';
 import { episodeSizes } from '@/lib/save';
 import { showSocial } from '@/lib/social';
 import { requireViewer } from '@/lib/viewer';
@@ -96,6 +98,9 @@ export default async function ShowPage({
             />
           ) : (
             <PosterFallback name={show.name} />
+          )}
+          {menu.role === 'OWNER' && (
+            <PosterEditor showName={show.name} state={posterState(show)} hasOriginal={show.originalPoster !== null} />
           )}
         </div>
 

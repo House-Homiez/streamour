@@ -12,6 +12,17 @@ export interface ChangelogEntry {
 // Newest first. The first entry's version is the current site version.
 export const changelog: ChangelogEntry[] = [
   {
+    version: '3.4.0',
+    date: '2026-12-23',
+    title: 'Choose the poster',
+    changes: {
+      added: [
+        "Owners can change a show's poster from its page: upload a JPEG or PNG, and it is used everywhere at once",
+        'Posters can be removed too. Removing an uploaded one brings back the original; removing the original only hides it',
+      ],
+    },
+  },
+  {
     version: '3.3.0',
     date: '2026-12-23',
     title: 'See and manage storage',

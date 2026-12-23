@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireSession } from '@/lib/auth';
-import { scanLibrary } from '@/lib/library';
+import { showsWithPosters } from '@/lib/posters';
 
 export type { Show, Season, Episode } from '@/lib/library';
 
@@ -11,7 +11,7 @@ export async function GET() {
       return auth;
     }
 
-    const shows = await scanLibrary();
+    const shows = await showsWithPosters();
     return NextResponse.json(shows);
   } catch (error) {
     console.error('Error scanning media folder:', error);
