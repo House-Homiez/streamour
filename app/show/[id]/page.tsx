@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import AppShell from '@/components/AppShell';
 import { FriendFace, friendStatusText } from '@/components/FriendStack';
 import { PosterFallback } from '@/components/PosterCard';
+import { SaveEpisodeLink, SaveSeasonsButton } from '@/components/SaveButtons';
 import { ListButton, RecommendButton, StartPartyButton } from '@/components/ShowActions';
 import ShowEpisodes, { type EpisodeRow } from '@/components/ShowEpisodes';
 import { CommentIcon, PlayIcon } from '@/components/icons';
@@ -11,6 +12,7 @@ import { buildCatalog, watchUrl } from '@/lib/catalog';
 import { db } from '@/lib/db';
 import { episodeKeyFromVideoPath } from '@/lib/episode-key';
 import { imageSrcSet, imageUrl } from '@/lib/images';
+import { episodeSizes } from '@/lib/save';
 import { showSocial } from '@/lib/social';
 import { requireViewer } from '@/lib/viewer';
 
@@ -34,11 +36,13 @@ export default async function ShowPage({
     notFound();
   }
 
-  const [progressRows, lastPlayed, social, recommended] = await Promise.all([
+  const [progressRows, lastPlayed, social, recommended, sizes] = await Promise.all([
     db.watchProgress.findMany({ where: { userId: user.id, episodeKey: { startsWith: `${show.name}/` } } }),
     db.recentlyPlayed.findUnique({ where: { userId_showId: { userId: user.id, showId: show.id } } }),
     showSocial(user.id, show.name),
     recommendedNames(user.id),
+    // Bytes per episode, per season, for the download buttons.
+    Promise.all(show.seasons.map(episodeSizes)),
   ]);
   const progress = new Map(progressRows.map(row => [row.episodeKey, row]));
 
@@ -58,13 +62,14 @@ export default async function ShowPage({
   const season = show.seasons[seasonIndex];
 
   const title = (seasonName: string, episodeName: string) => `${show.name} - ${seasonName} - ${episodeName}`;
-  const episodes: EpisodeRow[] = (season?.episodes ?? []).map(episode => {
+  const episodes: EpisodeRow[] = (season?.episodes ?? []).map((episode, index) => {
     const episodeKey = episodeKeyFromVideoPath(episode.path) ?? '';
     const row = progress.get(episodeKey);
     return {
       name: episode.name,
       href: watchUrl(episode.path, title(season.name, episode.name)),
       episodeKey,
+      bytes: sizes[seasonIndex][index],
       thumbnail: episode.thumbnail ?? null,
       percent: row && row.durationS > 0 ? Math.min(100, (row.positionS / row.durationS) * 100) : null,
     };
@@ -140,6 +145,19 @@ export default async function ShowPage({
               >
                 <CommentIcon /> {commentTotal > 0 ? `${commentTotal} comment${commentTotal === 1 ? '' : 's'}` : 'Rate & comment'}
               </a>
+              {allEpisodes.length === 1 ? (
+                <SaveEpisodeLink episodeKey={current.episodeKey} name={current.episode.name} bytes={sizes[0][0]} big />
+              ) : (
+                <SaveSeasonsButton
+                  showName={show.name}
+                  currentSeason={season.name}
+                  seasons={show.seasons.map((entry, index) => ({
+                    name: entry.name,
+                    episodeCount: entry.episodes.length,
+                    bytes: sizes[index].reduce((sum, size) => sum + size, 0),
+                  }))}
+                />
+              )}
             </div>
           )}
           {current && (

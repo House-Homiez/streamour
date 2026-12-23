@@ -5,6 +5,7 @@ import { BrowseIcon, CheckIcon, ClockIcon, DownloadIcon, ShieldIcon } from './ic
 import { StatTile } from './ui';
 import { api, errorMessage } from '@/lib/api-client';
 import { guessShowAndSeason, seasonError, showFolderError, type DownloadPhase } from '@/lib/download-rules';
+import { formatBytes } from '@/lib/format';
 
 interface SearchResult {
   id: string;
@@ -73,14 +74,6 @@ const PHASE_BADGE: Record<DownloadPhase, string> = {
   finished: 'bg-gray-800 text-live',
   error: 'bg-red-950 text-red-300',
 };
-
-function formatBytes(bytes: number): string {
-  if (!bytes) return '';
-  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-  const power = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
-  const value = bytes / 1024 ** power;
-  return `${value >= 100 || power === 0 ? Math.round(value) : value.toFixed(1)} ${units[power]}`;
-}
 
 function formatEta(seconds: number): string {
   if (seconds < 90) return 'about a minute left';

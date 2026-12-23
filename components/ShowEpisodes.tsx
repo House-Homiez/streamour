@@ -5,6 +5,7 @@ import Link from 'next/link';
 import Discussion from './Discussion';
 import DiscussionPanel from './DiscussionPanel';
 import type { CommentViewer } from './CommentThread';
+import { SaveEpisodeLink } from './SaveButtons';
 import SocialChip from './SocialChip';
 import { StartPartyButton } from './ShowActions';
 import { PlayIcon } from './icons';
@@ -17,6 +18,8 @@ export interface EpisodeRow {
   name: string;
   href: string;
   episodeKey: string;
+  /** Size of the video file. */
+  bytes: number;
   thumbnail: string | null;
   /** 0-100 when the viewer is part-way through it. */
   percent: number | null;
@@ -72,7 +75,7 @@ export default function ShowEpisodes({
             <Link
               href={episode.href}
               prefetch={false}
-              className="group relative block w-32 sm:w-44 shrink-0 aspect-video rounded-lg overflow-hidden bg-gray-800"
+              className="group relative block w-28 sm:w-44 shrink-0 aspect-video rounded-lg overflow-hidden bg-gray-800"
               aria-label={`Play ${episode.name}`}
             >
               {episode.thumbnail && (
@@ -80,7 +83,7 @@ export default function ShowEpisodes({
                 <img
                   src={imageUrl(episode.thumbnail, 320)}
                   srcSet={imageSrcSet(episode.thumbnail, [160, 320])}
-                  sizes="(min-width: 640px) 176px, 128px"
+                  sizes="(min-width: 640px) 176px, 112px"
                   alt=""
                   width={320}
                   height={180}
@@ -123,9 +126,12 @@ export default function ShowEpisodes({
                 />
               </div>
             </div>
-            {canParty && (
-              <StartPartyButton episodeKey={episode.episodeKey} label="" size="icon" className="shrink-0" />
-            )}
+            <div className="flex flex-col sm:flex-row gap-2 shrink-0">
+              <SaveEpisodeLink episodeKey={episode.episodeKey} name={episode.name} bytes={episode.bytes} />
+              {canParty && (
+                <StartPartyButton episodeKey={episode.episodeKey} label="" size="icon" className="shrink-0" />
+              )}
+            </div>
           </li>
         ))}
       </ol>
