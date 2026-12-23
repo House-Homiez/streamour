@@ -4,6 +4,7 @@ import BulkUploadClient from '@/components/BulkUploadClient';
 import { PageHeader } from '@/components/ui';
 import UploadClient from '@/components/UploadClient';
 import { scanLibrary } from '@/lib/library';
+import { driveSpace } from '@/lib/storage';
 import { uploadsConfigured } from '@/lib/uploads';
 import { requireViewer } from '@/lib/viewer';
 
@@ -20,6 +21,7 @@ export default async function UploadPage({
   const allowed = upload || bulkUpload;
   const configured = uploadsConfigured();
   const showNames = allowed && configured ? (await scanLibrary()).map(show => show.name) : [];
+  const freeBytes = allowed && configured ? ((await driveSpace())?.free ?? null) : null;
   // ?bulk=1 when both are allowed; otherwise whichever one is.
   const bulk = bulkUpload && (!upload || (await searchParams).bulk === '1');
 
@@ -62,7 +64,11 @@ export default async function UploadPage({
               ))}
             </nav>
           )}
-          {bulk ? <BulkUploadClient showNames={showNames} /> : <UploadClient showNames={showNames} />}
+          {bulk ? (
+            <BulkUploadClient showNames={showNames} freeBytes={freeBytes} />
+          ) : (
+            <UploadClient showNames={showNames} freeBytes={freeBytes} />
+          )}
         </>
       )}
     </AppShell>

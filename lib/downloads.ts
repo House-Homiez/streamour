@@ -2,8 +2,12 @@
 // downloads (qBittorrent), and remember who asked for what (`downloads`).
 
 import { randomBytes } from 'crypto';
+import { existsSync } from 'fs';
+import path from 'path';
 import type { User } from '@prisma/client';
 import { db } from './db';
+import { getMediaDir } from './media-path';
+import type { TargetInfo } from './targets';
 import {
   DOWNLOAD_TAG_PREFIX,
   EMPTY_TAG,
@@ -274,4 +278,44 @@ export async function removeDownload(id: string): Promise<{ deletedFiles: boolea
   const finished = !hasTag(torrent.tags, EMPTY_TAG) && phaseOf(torrent.state, torrent.progress) === 'finished';
   await removeTorrent(torrent.hash, !finished);
   return { deletedFiles: !finished };
+}
+
+/** The torrents that were downloaded into a show or season, with the folder each went to. */
+async function torrentsIn(target: TargetInfo): Promise<{ torrent: Torrent; folder: string }[]> {
+  if (!qbittorrentConfigured()) return [];
+  const season = target.seasonName ? Number(target.seasonName.replace(/\D+/g, '')) : undefined;
+  const rows = await db.download.findMany({ where: { showName: target.showName, season } });
+  if (rows.length === 0) return [];
+  const byId = new Map(rows.map(row => [row.id, row]));
+  return (await listTorrents()).flatMap(torrent => {
+    const row = byId.get(downloadIdFromTags(torrent.tags) ?? '');
+    return row ? [{ torrent, folder: savePathFor(getMediaDir(), row.showName, row.season) }] : [];
+  });
+}
+
+/** Whether something is still being downloaded into a show or season. */
+export async function unfinishedDownloadIn(target: TargetInfo): Promise<boolean> {
+  // A client that is down isn't downloading anything.
+  const found = await torrentsIn(target).catch(() => []);
+  return found.some(
+    ({ torrent }) =>
+      !hasTag(torrent.tags, EMPTY_TAG) && !['finished', 'error'].includes(phaseOf(torrent.state, torrent.progress))
+  );
+}
+
+/**
+ * After files were deleted from the library: takes torrents with no video left off the
+ * list, and marks missing files of the others as not wanted, so they don't come back.
+ */
+export async function forgetDeletedDownloads(target: TargetInfo): Promise<void> {
+  for (const { torrent, folder } of await torrentsIn(target)) {
+    const files = (await torrentFiles(torrent.hash)).filter(file => isKeptFile(file.name));
+    const missing = files.filter(file => !existsSync(path.join(folder, file.name)));
+    if (missing.length === 0) continue;
+    if (files.some(file => /\.(mkv|mp4)$/i.test(file.name) && !missing.includes(file))) {
+      await skipFiles(torrent.hash, missing.map(file => file.index));
+    } else {
+      await removeTorrent(torrent.hash, false);
+    }
+  }
 }

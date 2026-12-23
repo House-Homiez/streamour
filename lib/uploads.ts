@@ -1,6 +1,6 @@
 // Uploading episode files from a browser, in chunks.
 //
-// This is the only code that writes into the media folder, and it does so
+// This is the only code that adds to the media folder, and it does so
 // through UPLOAD_DIR (the same folder mounted writable), never through the
 // read-only path the rest of the app reads from. A file is assembled in
 // "<UPLOAD_DIR>/.uploads/<id>.part" and only moved into its season folder when
@@ -10,6 +10,9 @@ import { randomBytes } from 'crypto';
 import fs from 'fs/promises';
 import path from 'path';
 import { savePathFor, seasonError, showFolderError } from './download-rules';
+import { getWritableMediaDir } from './media-path';
+import { driveSpace, forgetStorageReport } from './storage';
+import { hasRoomFor, isInside } from './storage-rules';
 import { MAX_CHUNK_BYTES, uploadFileNameError, uploadSizeError } from './upload-rules';
 
 export class UploadError extends Error {
@@ -23,12 +26,8 @@ export class UploadError extends Error {
   }
 }
 
-function uploadDir(): string | null {
-  return process.env.UPLOAD_DIR ? path.resolve(process.env.UPLOAD_DIR) : null;
-}
-
 export function uploadsConfigured(): boolean {
-  return uploadDir() !== null;
+  return getWritableMediaDir() !== null;
 }
 
 interface UploadSession {
@@ -73,7 +72,7 @@ export async function createUpload(
   userId: string,
   input: { showName: unknown; season: unknown; fileName: unknown; size: unknown }
 ): Promise<{ id: string }> {
-  const dir = uploadDir();
+  const dir = getWritableMediaDir();
   if (!dir) throw new UploadError('Uploads are not set up on this server', 503);
   const problem =
     showFolderError(input.showName) ??
@@ -95,6 +94,10 @@ export async function createUpload(
   const partsDir = path.join(dir, '.uploads');
   await fs.mkdir(partsDir, { recursive: true });
   await sweep(partsDir);
+  const space = await driveSpace();
+  if (space && !hasRoomFor(input.size as number, space.free)) {
+    throw new UploadError('There is not enough space left on the server for this file', 507);
+  }
   const id = randomBytes(16).toString('hex');
   const partPath = path.join(partsDir, `${id}.part`);
   await fs.writeFile(partPath, new Uint8Array(0), { flag: 'wx' });
@@ -166,7 +169,7 @@ export async function finishUpload(id: string, userId: string): Promise<void> {
   if (received !== session.size) {
     throw new UploadError('The upload is not complete', 409, { received });
   }
-  const dir = uploadDir()!;
+  const dir = getWritableMediaDir()!;
   const seasonDir = path.dirname(session.targetPath);
   await fs.mkdir(seasonDir, { recursive: true });
   // The torrent client (another user) must be able to add to these folders too.
@@ -185,6 +188,21 @@ export async function finishUpload(id: string, userId: string): Promise<void> {
   await fs.chmod(session.targetPath, 0o664).catch(() => {});
   await fs.unlink(session.partPath).catch(() => {});
   sessions.delete(id);
+  forgetStorageReport();
+}
+
+/** Without a chunk for this long, an upload no longer counts as going on. */
+const ACTIVE_MS = 2 * 60 * 1000;
+
+/** Whether a file is being uploaded into a show or season (a target key, see lib/targets.ts). */
+export function hasOpenUploadIn(targetKey: string): boolean {
+  const dir = getWritableMediaDir();
+  if (!dir) return false;
+  return [...sessions.values()].some(
+    session =>
+      Date.now() - session.touchedAt < ACTIVE_MS &&
+      isInside(path.relative(dir, session.targetPath).split(path.sep).join('/'), targetKey)
+  );
 }
 
 /** Gives up on an upload and deletes what was received. */

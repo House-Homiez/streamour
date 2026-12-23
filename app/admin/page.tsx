@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import Link from 'next/link';
 import AppShell from '@/components/AppShell';
 import Avatar from '@/components/Avatar';
@@ -14,9 +15,12 @@ import {
   UploadIcon,
   UsersCogIcon,
 } from '@/components/icons';
-import { Notice, PageHeader, StatTile } from '@/components/ui';
+import StoragePanel from '@/components/StoragePanel';
+import { Card, Notice, PageHeader, StatTile } from '@/components/ui';
 import { adminOverview } from '@/lib/admin-overview';
 import { downloadsConfigured } from '@/lib/downloads';
+import { deletingConfigured } from '@/lib/media-delete';
+import { storageReport } from '@/lib/storage';
 import { requireViewer } from '@/lib/viewer';
 
 export const dynamic = 'force-dynamic';
@@ -24,6 +28,10 @@ export const metadata = { title: 'Admin - Streamour' };
 
 function shortDate(date: Date): string {
   return date.toLocaleDateString('en', { month: 'short', day: 'numeric' });
+}
+
+async function Storage() {
+  return <StoragePanel report={await storageReport()} canDelete={deletingConfigured()} />;
 }
 
 export default async function AdminPage() {
@@ -137,7 +145,20 @@ export default async function AdminPage() {
         </ul>
       </section>
 
-      <div className="mt-9 grid gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] items-start">
+      <div id="storage" className="mt-9 scroll-mt-24">
+        {/* Measuring can take a moment on a big library; the rest of the page doesn't wait. */}
+        <Suspense
+          fallback={
+            <Card title="Storage">
+              <p className="text-sm text-gray-400">Measuring the library…</p>
+            </Card>
+          }
+        >
+          <Storage />
+        </Suspense>
+      </div>
+
+      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] items-start">
         <InvitesPanel />
 
         <div className="space-y-6">

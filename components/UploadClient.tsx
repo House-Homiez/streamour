@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { seasonError, showFolderError } from '@/lib/download-rules';
 import { UPLOAD_ACCEPT, uploadFileNameError, uploadSizeError } from '@/lib/upload-rules';
 import { formatBytes } from '@/lib/format';
+import FreeSpace from './FreeSpace';
 import { Refused, sendFile } from '@/lib/upload-client';
 
 type ItemState = 'waiting' | 'uploading' | 'done' | 'failed' | 'cancelled';
@@ -19,7 +20,7 @@ interface Item {
 const INPUT =
   'h-11 px-3 bg-gray-800 border border-gray-700 rounded-lg text-sm text-gray-50 focus:outline-none focus:border-red-500 min-w-0';
 
-export default function UploadClient({ showNames }: { showNames: string[] }) {
+export default function UploadClient({ showNames, freeBytes }: { showNames: string[]; freeBytes: number | null }) {
   const [showName, setShowName] = useState('');
   const [season, setSeason] = useState('1');
   const [items, setItems] = useState<Item[]>([]);
@@ -158,6 +159,11 @@ export default function UploadClient({ showNames }: { showNames: string[] }) {
             </button>
           )}
         </div>
+        <FreeSpace
+          freeBytes={freeBytes}
+          sentBytes={items.reduce((sum, item) => sum + (item.state === 'done' ? item.file.size : 0), 0)}
+          waitingBytes={items.reduce((sum, item) => sum + (item.state === 'waiting' || item.state === 'uploading' ? item.file.size : 0), 0)}
+        />
         {formError && <p className="mt-3 text-sm text-red-400">{formError}</p>}
       </div>
 

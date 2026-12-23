@@ -12,6 +12,19 @@ export interface ChangelogEntry {
 // Newest first. The first entry's version is the current site version.
 export const changelog: ChangelogEntry[] = [
   {
+    version: '3.3.0',
+    date: '2026-12-23',
+    title: 'See and manage storage',
+    changes: {
+      added: [
+        'Storage on the Admin page: how full the server is, and how much space each movie, show, season and episode takes',
+        'Owners can delete a movie, show, season or episode there, after a confirmation. Not while someone is watching it',
+        'The Upload page shows how much space is available, and says so when the chosen files do not fit',
+      ],
+      fixed: ['"Continue watching" no longer offers an episode that has been removed'],
+    },
+  },
+  {
     version: '3.2.0',
     date: '2026-12-22',
     title: 'Upload everything at once',
