@@ -55,7 +55,7 @@ streamour/
 │   ├── layout.tsx, globals.css   # Root layout; design tokens
 │   ├── loading.tsx               # Skeleton shown while a page's data loads
 │   └── page.tsx                  # Home: continue watching, recently watched, rows (server-rendered)
-├── components/                   # AppShell (nav frame), Discussion (inline ratings + comments), ProfileHeader, PosterCard, ShowRow, ShowActions, icons, ui.tsx (Card, PageHeader, StatTile, form pieces), ...
+├── components/                   # AppShell (nav frame), Discussion (inline ratings + comments), ProfileHeader, PosterCard, PosterEditor, ShowRow, ShowActions, icons, ui.tsx (Card, PageHeader, StatTile, form pieces), ...
 ├── lib/
 │   ├── changelog.ts              # Drives /updates
 │   ├── account-rules.ts          # Username/email/password rules (pure, shared by browser and server)
@@ -68,6 +68,7 @@ streamour/
 │   ├── library.ts                # scanLibrary(): shows/seasons/episodes from the media folder (cached 15s)
 │   ├── catalog.ts                # buildCatalog()/buildHome(): show cards and the home page for one viewer
 │   ├── activity.ts, activity-rules.ts  # Watch history per show, friends' badges, popularity, My list, recommendations, categories
+│   ├── posters.ts, poster-rules.ts      # Posters owners chose: showsWithPosters(), upload/reset/hide; the rules (pure, tested)
 │   ├── images.ts                 # imageUrl()/imageSrcSet(): URLs for /api/img at the allowed widths
 │   ├── viewer.ts                 # requireViewer(): the signed-in user for server-rendered pages (redirects to /login)
 │   ├── tracks.ts, media-probe.ts # Audio/subtitle track types and defaults (pure); ffprobe of a file's streams
@@ -238,6 +239,11 @@ The site must stay fast on slow devices and thin connections. Rules that keep it
   `imageSrcSet()` from `lib/images.ts` (they point at `/api/img`), give the `<img>` a
   `width`/`height` and a fixed-aspect box so nothing shifts, and `loading="lazy"` unless it
   is at the top of the page.
+- **A page that shows posters gets its shows from `showsWithPosters()`** (`lib/posters.ts`) or
+  `buildCatalog()`, not `scanLibrary()`, which only knows the file in the show's folder. An
+  owner's choice is a `show_posters` row in Postgres: with an image it replaces that file,
+  without one it hides it; the file itself is never touched. Uploads are served by `/api/img`
+  under a made-up name, `<Show>/poster-<version>.jpg`, so a new poster is always a new URL.
 - **Card links use `prefetch={false}`**; a row of posters must not prefetch a row of pages.
 - **Design tokens are in `app/globals.css`**: Tailwind's `gray` and `red` scales are
   replaced with the site's own, plus `canvas` (page background), `live` (watching now) and
@@ -287,6 +293,7 @@ kept. Restore with `tools/restore-db.sh`; runbook on the wiki's Home Server page
 | `/api/auth/invite/[token]` | GET/POST | Public: check an invite; accept it with `{ username, email, password }` |
 | `/api/admin/invites` | GET/POST, DELETE `/[id]` | Owner: list, create, revoke invites |
 | `/api/admin/storage` | DELETE | Owner: delete `{ target }` (a target key) from the server for good |
+| `/api/admin/posters?show=` | PUT/PATCH | Owner: upload a poster (raw JPEG/PNG bytes); `{ use: "original" \| "none" }` removes it or brings the original back |
 | `/api/admin/members` | GET, PATCH `/[id]` | Needs `manageUsers`: list people; change permissions, disable; role changes are owner-only |
 | `/api/me` | GET/PATCH | Your account; edit display name, username, email |
 | `/api/me/password`, `/api/me/avatar`, `/api/me/sessions` | | Change password, set/remove picture, list/revoke devices |

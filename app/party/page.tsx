@@ -3,7 +3,8 @@ import AppShell from '@/components/AppShell';
 import { PosterFallback } from '@/components/PosterCard';
 import { StartPartyButton } from '@/components/ShowActions';
 import { recentShows } from '@/lib/activity';
-import { episodeKeysOf, scanLibrary } from '@/lib/library';
+import { episodeKeysOf } from '@/lib/library';
+import { showsWithPosters } from '@/lib/posters';
 import { imageUrl } from '@/lib/images';
 import { listPartiesFor } from '@/lib/party';
 import { requireViewer } from '@/lib/viewer';
@@ -15,7 +16,7 @@ export default async function PartiesPage() {
   const { user, menu } = await requireViewer();
   const [parties, shows, recent] = await Promise.all([
     listPartiesFor(user.id),
-    scanLibrary(),
+    showsWithPosters(),
     recentShows(user.id, 100),
   ]);
 

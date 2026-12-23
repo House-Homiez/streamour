@@ -344,6 +344,19 @@ model ShowCategory {
   @@map("show_categories")
 }
 
+// A poster an owner chose for a show, instead of the one in its media folder. No row: that
+// original (if any) is used. A row with null columns: an owner removed the original, so the
+// placeholder is shown. `version` is part of the picture's URL, so a new one is never stale.
+model ShowPoster {
+  showName  String   @id @map("show_name")
+  version   String?
+  mime      String?
+  data      Bytes?
+  updatedAt DateTime @default(now()) @map("updated_at")
+
+  @@map("show_posters")
+}
+
 // A show download someone started from the Downloads page. The torrent itself
 // lives in the torrent client, tagged "streamour-<id>"; this row is who asked
 // for it and where it was meant to go.

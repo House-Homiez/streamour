@@ -4,7 +4,9 @@
 import { WATCHING_NOW_MS } from './activity-rules';
 import { db } from './db';
 import { forgetDeletedDownloads, unfinishedDownloadIn } from './downloads';
+import { findShow } from './library';
 import { getWritableMediaDir } from './media-path';
+import { resetPoster } from './posters';
 import { deleteFiles, isBeingConverted, libraryTarget } from './storage';
 import { isInside } from './storage-rules';
 import { hasOpenUploadIn } from './uploads';
@@ -48,6 +50,10 @@ export async function deleteMedia(targetKey: unknown, by: { id: string }): Promi
 
   const freedBytes = await deleteFiles(target);
   console.log(`Deleted from the library by user ${by.id}: ${target.targetKey} (${freedBytes} bytes)`);
+  // An uploaded poster goes with its show, like the one in the show's folder.
+  if (!(await findShow(target.showName))) {
+    await resetPoster(target.showName).catch(error => console.error('Removing the poster failed:', error));
+  }
   await forgetDeletedDownloads(target).catch(error => console.error('Updating the torrent client failed:', error));
   return { label: target.label, freedBytes };
 }
