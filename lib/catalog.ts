@@ -123,7 +123,11 @@ export async function buildHome(viewerId: string): Promise<HomeData> {
 
   // Only what still exists in the library.
   const continueItems = inProgress
-    .filter(item => shows.some(show => show.id === item.showId))
+    .filter(item =>
+      shows
+        .find(show => show.id === item.showId)
+        ?.seasons.some(season => season.episodes.some(episode => episode.path === item.videoPath))
+    )
     .map<ContinueItem>(item => ({
       ...item,
       image: findEpisodeImage(shows, item),

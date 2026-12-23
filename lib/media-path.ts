@@ -6,6 +6,14 @@ export function getMediaDir(): string {
 }
 
 /**
+ * The media folder through its writable mount, or null when the server has none. Only
+ * lib/uploads.ts (adding) and lib/storage.ts (deleting) may use it.
+ */
+export function getWritableMediaDir(): string | null {
+  return process.env.UPLOAD_DIR ? path.resolve(process.env.UPLOAD_DIR) : null;
+}
+
+/**
  * Turns the URL segments of a media request into an absolute path inside the
  * media folder. Returns null when the segments are malformed or the result
  * would fall outside the media folder (e.g. encoded `..` segments), so callers

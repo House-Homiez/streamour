@@ -92,6 +92,8 @@ streamour/
 │   ├── prowlarr.ts, qbittorrent.ts      # Clients for the search service and the torrent client
 │   ├── bulk-upload-rules.ts      # Bulk upload: guess movie/TV labels from file names, group files, find problems (pure, tested)
 │   ├── upload-client.ts          # Browser: sendFile(), the chunked upload both forms use
+│   ├── storage.ts, storage-rules.ts     # Drive space, sizes per show/season/episode, deleting files; the rules (pure, tested)
+│   ├── media-delete.ts           # deleteMedia(): may this be deleted now? then delete it
 │   ├── uploads.ts, upload-rules.ts      # Chunked uploads into a season folder; the rules (pure, tested)
 │   ├── permissions.ts            # The permissions (pure, tested): hasPermission(), who may change whose
 │   ├── rate-limit.ts             # In-memory attempt counters for sign-in/code endpoints (429 + Retry-After)
@@ -252,12 +254,16 @@ dev), mirrored by media path (`hls/<Show>/<Season>/<file>.mkv/`,
 first, then fall back to legacy `<file>.mkv.hls/` folders next to the source. Any route
 that turns URL segments into a media path must use `resolveMediaPath()`.
 
-**The one exception is `lib/uploads.ts`** (the Upload page): it writes through
+**There are two exceptions.** `lib/uploads.ts` (the Upload page) adds files through
 `UPLOAD_DIR`, the same folder mounted a second time, writable
 (`docker-compose.uploads.yml`, switched on by `COMPOSE_FILE` in the server's `.env`).
 A file is assembled in `<UPLOAD_DIR>/.uploads/<id>.part` and hard-linked into
 `Show/Season N/` only when complete, so nothing is ever replaced and the library never
-shows half a file. No other code may use `UPLOAD_DIR`. Chunks are at most 8 MB; nginx
+shows half a file. `lib/storage.ts` deletes through the same mount, for the storage panel on
+`/admin`; always go through `deleteMedia()` (`lib/media-delete.ts`), which refuses anything not in
+the library or in use (watched, uploading, downloading, converting) and tidies the cache and the
+torrent client. Ratings, comments and progress stay. No other code may use
+`getWritableMediaDir()`. Uploads always leave `RESERVED_BYTES` free: the database shares the drive. Chunks are at most 8 MB; nginx
 for streamour.net allows 16 MB bodies.
 
 ## Database
@@ -280,6 +286,7 @@ kept. Restore with `tools/restore-db.sh`; runbook on the wiki's Home Server page
 | `/api/auth/login` | POST | Login with `{ identifier, password }` (or just `{ password }` for the household password) |
 | `/api/auth/invite/[token]` | GET/POST | Public: check an invite; accept it with `{ username, email, password }` |
 | `/api/admin/invites` | GET/POST, DELETE `/[id]` | Owner: list, create, revoke invites |
+| `/api/admin/storage` | DELETE | Owner: delete `{ target }` (a target key) from the server for good |
 | `/api/admin/members` | GET, PATCH `/[id]` | Needs `manageUsers`: list people; change permissions, disable; role changes are owner-only |
 | `/api/me` | GET/PATCH | Your account; edit display name, username, email |
 | `/api/me/password`, `/api/me/avatar`, `/api/me/sessions` | | Change password, set/remove picture, list/revoke devices |

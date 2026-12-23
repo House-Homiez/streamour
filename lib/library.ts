@@ -54,6 +54,11 @@ export function scanLibrary(): Promise<Show[]> {
   return shows;
 }
 
+/** Makes the next scan look at the disk again. */
+export function forgetLibraryScan(): void {
+  globalForLibrary.libraryScan = undefined;
+}
+
 async function mtimeMs(target: string): Promise<number> {
   try {
     return (await fs.stat(target)).mtimeMs;

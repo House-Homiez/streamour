@@ -13,6 +13,7 @@ import {
 import { formatBytes } from '@/lib/format';
 import { Refused, sendFile } from '@/lib/upload-client';
 import { UPLOAD_ACCEPT, uploadSizeError } from '@/lib/upload-rules';
+import FreeSpace from './FreeSpace';
 import { CloseIcon } from './icons';
 import { Button } from './ui';
 
@@ -64,7 +65,7 @@ function KindPicker({ value, onChange, disabled }: { value: TitleKind | null; on
   );
 }
 
-export default function BulkUploadClient({ showNames }: { showNames: string[] }) {
+export default function BulkUploadClient({ showNames, freeBytes }: { showNames: string[]; freeBytes: number | null }) {
   const [items, setItems] = useState<Item[]>([]);
   /** Subtitles and pictures without a video of the same name, and unsupported files. */
   const [leftOver, setLeftOver] = useState<File[]>([]);
@@ -108,6 +109,10 @@ export default function BulkUploadClient({ showNames }: { showNames: string[] })
   const ready = open.filter(item => !problems.get(item.key));
   const selected = open.filter(item => item.selected);
   const done = items.length - open.length;
+  const arrivedIn = (list: Item[]) =>
+    totalSize(list.flatMap(item => item.files.filter(file => item.arrived.includes(file.name))));
+  const arrivedBytes = arrivedIn(items);
+  const readyArrived = arrivedIn(ready);
 
   const addFiles = (list: FileList | null) => {
     if (!list) return;
@@ -223,6 +228,7 @@ export default function BulkUploadClient({ showNames }: { showNames: string[] })
             </Button>
           )}
         </div>
+        <FreeSpace freeBytes={freeBytes} sentBytes={arrivedBytes} waitingBytes={totalSize(ready.flatMap(item => item.files)) - readyArrived} />
         {items.length > 0 && (
           <p className="mt-3 text-sm text-gray-400" aria-live="polite">
             {running && 'Keep this page open. '}
