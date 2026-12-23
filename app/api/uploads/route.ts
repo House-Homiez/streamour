@@ -3,8 +3,9 @@ import { requirePermission } from '@/lib/auth';
 import { jsonError, readJsonObject } from '@/lib/http';
 import { createUpload, UploadError } from '@/lib/uploads';
 
-// POST { showName, season, fileName, size }: open an upload of one file into
-// "<showName>/Season <season>/". Needs "can upload shows" or "can bulk upload".
+// POST { showName, type, season, fileName, size }: open an upload of one file into
+// "<showName>/Season <season>/" (season 1 for a movie). `type` is what a new title is; an
+// existing one keeps its own. Needs "can upload shows" or "can bulk upload".
 export async function POST(request: NextRequest) {
   const auth = await requirePermission('upload', 'bulkUpload');
   if (auth instanceof NextResponse) return auth;
@@ -14,6 +15,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       await createUpload(auth.user.id, {
         showName: body.showName,
+        type: body.type,
         season: body.season,
         fileName: body.fileName,
         size: body.size,

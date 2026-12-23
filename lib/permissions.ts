@@ -28,15 +28,15 @@ export const PERMISSIONS: readonly PermissionInfo[] = [
   {
     key: 'download',
     field: 'canDownload',
-    label: 'Can download new shows',
-    description: 'Search for shows and download them to the server.',
+    label: 'Can download new movies and shows',
+    description: 'Search for movies and shows and download them to the server.',
     default: false,
   },
   {
     key: 'upload',
     field: 'canUpload',
-    label: 'Can upload shows',
-    description: 'Add episode files from their own computer.',
+    label: 'Can upload movies and shows',
+    description: 'Add video files from their own computer.',
     default: false,
   },
   {

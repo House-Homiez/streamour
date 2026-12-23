@@ -344,6 +344,17 @@ model ShowCategory {
   @@map("show_categories")
 }
 
+// What a title is, when someone said so: an owner on its page, or whoever added it. No row:
+// it is guessed from its files. `type` is a key of TITLE_TYPES (lib/title-types.ts), text so
+// that a new type needs no migration.
+model Title {
+  name      String   @id
+  type      String
+  updatedAt DateTime @default(now()) @map("updated_at")
+
+  @@map("titles")
+}
+
 // A poster an owner chose for a show, instead of the one in its media folder. No row: that
 // original (if any) is used. A row with null columns: an owner removed the original, so the
 // placeholder is shown. `version` is part of the picture's URL, so a new one is never stale.

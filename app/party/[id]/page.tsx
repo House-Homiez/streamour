@@ -302,6 +302,7 @@ function Chat({ partyId, messages, myId }: { partyId: string; messages: PartyMes
 }
 
 interface EpisodeList {
+  hasSeasons: boolean;
   seasons: { name: string; episodes: { episodeKey: string; name: string }[] }[];
 }
 
@@ -482,7 +483,7 @@ function Room({
             </span>
           </div>
           <h1 className="text-sm sm:text-base text-gray-200 truncate mt-1">
-            {snapshot.showName} · {snapshot.seasonName} · {snapshot.episodeName}
+            {[snapshot.showName, snapshot.place].filter(Boolean).join(' · ')}
           </h1>
         </div>
         <Button variant={me.role === 'HOST' ? 'danger' : 'secondary'} small onClick={leave}>
@@ -522,7 +523,7 @@ function Room({
               onSubtitle={id => (lockTracks ? patchRoom({ subtitleTrack: id }) : setMySubtitle(id))}
             />
             {tracksLoaded && tracks.audio.length < 2 && tracks.subtitles.length === 0 && (
-              <p className="text-sm text-gray-500">This episode has one audio track and no subtitles.</p>
+              <p className="text-sm text-gray-500">This video has one audio track and no subtitles.</p>
             )}
             {lockTracks && !manage && (
               <p className="text-xs text-gray-500">The host chose the audio and subtitles for everyone.</p>
@@ -545,9 +546,9 @@ function Room({
                   />
                   Same audio and subtitles for everyone
                 </label>
-                {episodes && (
+                {episodes && episodes.seasons.flatMap(season => season.episodes).length > 1 && (
                   <label htmlFor="party-episode" className="flex items-center gap-2 text-sm text-gray-400">
-                    Episode
+                    {episodes.hasSeasons ? 'Episode' : 'Video'}
                     <select
                       id="party-episode"
                       value={snapshot.episodeKey}
@@ -563,7 +564,7 @@ function Room({
                       className="bg-gray-800 border border-gray-700 rounded-lg px-2.5 py-1.5 text-sm text-gray-100 focus:outline-none focus:border-red-500 max-w-64"
                     >
                       {episodes.seasons.map(season => (
-                        <optgroup key={season.name} label={season.name}>
+                        <optgroup key={season.name} label={episodes.hasSeasons ? season.name : snapshot.showName}>
                           {season.episodes.map(episode => (
                             <option key={episode.episodeKey} value={episode.episodeKey}>
                               {episode.name}

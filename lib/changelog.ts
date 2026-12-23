@@ -12,6 +12,22 @@ export interface ChangelogEntry {
 // Newest first. The first entry's version is the current site version.
 export const changelog: ChangelogEntry[] = [
   {
+    version: '3.5.0',
+    date: '2026-12-23',
+    title: 'Movies and TV shows',
+    changes: {
+      added: [
+        'Movies are now movies: no seasons or episodes, one Play button, and one place for ratings and comments. Any other videos of a movie are listed under "More videos"',
+        'Home and Browse can show everything, only movies, or only TV shows',
+        'Upload and Downloads ask whether you are adding a movie or a TV show; a movie only needs a title',
+        'Owners can switch a title between movie and TV show on its page',
+      ],
+      changed: [
+        'Ratings and comments you left on a movie, its "season" or its file are now shown together. If you rated more than one of them, the rating of the movie itself counts',
+      ],
+    },
+  },
+  {
     version: '3.4.0',
     date: '2026-12-23',
     title: 'Choose the poster',

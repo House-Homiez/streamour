@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireSession } from '@/lib/auth';
-import { db } from '@/lib/db';
 import { jsonError, readJsonObject } from '@/lib/http';
-import { existingTarget, listComments } from '@/lib/social';
+import { addComment, existingTarget, listComments } from '@/lib/social';
 import { cleanCommentBody, parseTargetKey } from '@/lib/targets';
 import { recordAttempt, retryAfterSeconds, type RateLimitRule } from '@/lib/rate-limit';
 
@@ -16,7 +15,7 @@ export async function GET(request: NextRequest) {
 
   const info = parseTargetKey(request.nextUrl.searchParams.get('target'));
   if (!info) return jsonError('Unknown target');
-  return NextResponse.json({ comments: await listComments(auth.user, info.targetKey) });
+  return NextResponse.json({ comments: await listComments(auth.user, info) });
 }
 
 // POST { targetKey, body }: add a comment.
@@ -38,8 +37,6 @@ export async function POST(request: NextRequest) {
   }
   recordAttempt(key, COMMENTS_PER_USER);
 
-  await db.comment.create({
-    data: { userId: auth.user.id, targetKey: target.targetKey, body: cleaned.body },
-  });
-  return NextResponse.json({ comments: await listComments(auth.user, target.targetKey) });
+  await addComment(auth.user.id, target, cleaned.body);
+  return NextResponse.json({ comments: await listComments(auth.user, target) });
 }

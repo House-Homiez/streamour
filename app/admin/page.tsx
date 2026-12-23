@@ -19,8 +19,11 @@ import StoragePanel from '@/components/StoragePanel';
 import { Card, Notice, PageHeader, StatTile } from '@/components/ui';
 import { adminOverview } from '@/lib/admin-overview';
 import { downloadsConfigured } from '@/lib/downloads';
+import { plural } from '@/lib/format';
 import { deletingConfigured } from '@/lib/media-delete';
 import { storageReport } from '@/lib/storage';
+import { TITLE_TYPES } from '@/lib/title-types';
+import { titleFacts } from '@/lib/titles';
 import { requireViewer } from '@/lib/viewer';
 
 export const dynamic = 'force-dynamic';
@@ -31,7 +34,10 @@ function shortDate(date: Date): string {
 }
 
 async function Storage() {
-  return <StoragePanel report={await storageReport()} canDelete={deletingConfigured()} />;
+  const [report, titles] = await Promise.all([storageReport(), titleFacts()]);
+  // Not part of the report, which is kept for a minute: a title's type can change in between.
+  const types = Object.fromEntries([...titles].map(([name, { type }]) => [name, type]));
+  return <StoragePanel report={report} types={types} canDelete={deletingConfigured()} />;
 }
 
 export default async function AdminPage() {
@@ -58,15 +64,15 @@ export default async function AdminPage() {
       href: '/downloads',
       icon: DownloadIcon,
       title: 'Downloads',
-      text: 'Search for a show and download it straight to the server.',
+      text: 'Search for a movie or show and download it straight to the server.',
       meta: downloadsConfigured() ? `${overview.downloads} started so far` : 'Not set up on this server',
     },
     {
       href: '/upload',
       icon: UploadIcon,
       title: 'Upload',
-      text: 'Add episode files from this computer to a show.',
-      meta: `${overview.shows} shows in the library`,
+      text: 'Add movies and episodes from this computer.',
+      meta: `${plural(overview.titles, 'title')} in the library`,
     },
   ];
 
@@ -84,8 +90,11 @@ export default async function AdminPage() {
         />
         <StatTile
           label="Library"
-          value={overview.shows}
-          hint={`shows · ${overview.episodes} episodes`}
+          value={overview.titles}
+          hint={[
+            ...overview.byType.map(({ type, count }) => plural(count, TITLE_TYPES[type].noun)),
+            plural(overview.episodes, 'episode'),
+          ].join(' · ')}
           icon={<PlayIcon />}
         />
         <StatTile
@@ -102,7 +111,7 @@ export default async function AdminPage() {
           icon={<PartyIcon />}
           tone={overview.openParties ? 'good' : 'plain'}
         />
-        <StatTile label="Ratings" value={overview.ratings} hint="across shows and episodes" icon={<StarIcon />} />
+        <StatTile label="Ratings" value={overview.ratings} hint="across movies, shows and episodes" icon={<StarIcon />} />
         <StatTile label="Comments" value={overview.comments} hint="still visible" icon={<CommentIcon />} />
         <StatTile label="Downloads" value={overview.downloads} hint="started from the site" icon={<DownloadIcon />} />
         <StatTile

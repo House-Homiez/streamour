@@ -9,6 +9,7 @@ import { getWritableMediaDir } from './media-path';
 import { resetPoster } from './posters';
 import { deleteFiles, isBeingConverted, libraryTarget } from './storage';
 import { isInside } from './storage-rules';
+import { forgetTitle } from './titles';
 import { hasOpenUploadIn } from './uploads';
 
 export class MediaDeleteError extends Error {
@@ -53,6 +54,7 @@ export async function deleteMedia(targetKey: unknown, by: { id: string }): Promi
   // An uploaded poster goes with its show, like the one in the show's folder.
   if (!(await findShow(target.showName))) {
     await resetPoster(target.showName).catch(error => console.error('Removing the poster failed:', error));
+    await forgetTitle(target.showName).catch(error => console.error('Forgetting what the title was failed:', error));
   }
   await forgetDeletedDownloads(target).catch(error => console.error('Updating the torrent client failed:', error));
   return { label: target.label, freedBytes };

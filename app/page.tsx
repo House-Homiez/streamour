@@ -2,11 +2,13 @@ import Link from 'next/link';
 import AppShell from '@/components/AppShell';
 import PosterCard from '@/components/PosterCard';
 import ShowRow from '@/components/ShowRow';
+import TypeFilter from '@/components/TypeFilter';
 import { StartPartyButton } from '@/components/ShowActions';
 import { PlayIcon } from '@/components/icons';
 import { buildHome, type ContinueItem } from '@/lib/catalog';
 import { imageSrcSet, imageUrl } from '@/lib/images';
 import { formatClock } from '@/lib/party-rules';
+import { isTitleType, TITLE_TYPES } from '@/lib/title-types';
 import { requireViewer } from '@/lib/viewer';
 
 export const dynamic = 'force-dynamic';
@@ -29,7 +31,7 @@ function timeLeft(item: ContinueItem): string {
 function Hero({ item, canParty }: { item: ContinueItem; canParty: boolean }) {
   return (
     <section aria-label="Continue watching" className="rounded-2xl overflow-hidden bg-gray-900 ring-1 ring-gray-800 md:grid md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-      <Link href={item.href} className="relative block aspect-video bg-gray-800 group" aria-label={`Resume ${item.showName}, ${item.episodeName}`}>
+      <Link href={item.href} className="relative block aspect-video bg-gray-800 group" aria-label={`Resume ${[item.showName, item.place].filter(Boolean).join(', ')}`}>
         {item.image && (
           // eslint-disable-next-line @next/next/no-img-element -- resized by our own /api/img
           <img
@@ -58,9 +60,7 @@ function Hero({ item, canParty }: { item: ContinueItem; canParty: boolean }) {
       <div className="p-5 sm:p-7 flex flex-col justify-center">
         <p className="text-xs font-bold uppercase tracking-wider text-red-400">Continue watching</p>
         <h1 className="text-2xl sm:text-3xl font-extrabold mt-2 leading-tight">{item.showName}</h1>
-        <p className="text-gray-300 mt-1.5">
-          {item.seasonName} · {item.episodeName}
-        </p>
+        {item.place && <p className="text-gray-300 mt-1.5">{item.place}</p>}
         <p className="text-sm text-gray-400 mt-1">
           {formatClock(item.currentTime)}
           {item.duration ? ` of ${formatClock(item.duration)}` : ''} · {timeLeft(item)}
@@ -78,7 +78,7 @@ function Hero({ item, canParty }: { item: ContinueItem; canParty: boolean }) {
             prefetch={false}
             className="inline-flex items-center h-11 px-4 rounded-lg text-sm font-semibold text-gray-300 hover:text-white hover:bg-gray-800 transition-colors"
           >
-            Episodes
+            {TITLE_TYPES[item.type].hasSeasons ? 'Episodes' : 'Details'}
           </Link>
         </div>
       </div>
@@ -113,37 +113,48 @@ function ContinueCard({ item }: { item: ContinueItem }) {
       </span>
       <span className="block mt-2.5 text-sm font-semibold truncate group-hover:text-red-300">{item.showName}</span>
       <span className="block text-xs text-gray-400 truncate">
-        {item.seasonName} · {item.episodeName}
+        {item.place || TITLE_TYPES[item.type].label}
       </span>
       <span className="block text-xs text-gray-500 mt-0.5">{timeLeft(item)}</span>
     </Link>
   );
 }
 
-export default async function Home() {
+export default async function Home({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { user, menu } = await requireViewer();
-  const home = await buildHome(user.id);
+  const { type } = await searchParams;
+  const home = await buildHome(user.id, isTitleType(type) ? type : null);
 
   return (
     <AppShell me={menu}>
+      <TypeFilter
+        types={home.types}
+        current={home.type}
+        hrefFor={type => (type ? `/?type=${type}` : '/')}
+        className="mb-5"
+      />
       {home.hero ? (
         <Hero item={home.hero} canParty={menu.permissions.createParties} />
       ) : (
         <section className="rounded-2xl bg-gray-900 ring-1 ring-gray-800 p-6 sm:p-8">
           <h1 className="text-2xl sm:text-3xl font-extrabold">
-            {home.totalShows > 0 ? `Welcome, ${user.displayName}` : 'Nothing to watch yet'}
+            {home.totalTitles > 0 ? `Welcome, ${user.displayName}` : 'Nothing to watch yet'}
           </h1>
           <p className="text-gray-400 mt-2 max-w-xl">
-            {home.totalShows > 0
-              ? 'Pick a show below. Whatever you start will be waiting here next time, on any device.'
-              : 'Shows appear here once they are in the media folder.'}
+            {home.totalTitles > 0
+              ? 'Pick something below. Whatever you start will be waiting here next time, on any device.'
+              : 'Movies and shows appear here once they are in the media folder.'}
           </p>
-          {home.totalShows > 0 && (
+          {home.totalTitles > 0 && (
             <Link
               href="/browse"
               className="inline-flex items-center gap-2 h-11 px-5 mt-5 rounded-lg bg-red-600 hover:bg-red-700 font-semibold text-sm"
             >
-              Browse shows
+              Browse everything
             </Link>
           )}
         </section>
@@ -172,7 +183,7 @@ export default async function Home() {
               </span>
               <span className="block mt-2 text-sm font-semibold truncate">{party.showName}</span>
               <span className="block text-xs text-gray-400 truncate">
-                {party.seasonName} · {party.episodeName}
+                {party.place}
               </span>
               <span className="block text-xs text-gray-500 mt-2">
                 {party.isHost ? 'You are the host' : `Hosted by ${party.hostName}`}

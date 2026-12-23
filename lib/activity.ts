@@ -11,6 +11,8 @@ import {
   POPULAR_WINDOW_MS,
   type FriendStatus,
 } from './activity-rules';
+import { averageScore } from './targets';
+import { oneScoreEach, TITLE_TYPES, type ScoreRow, type TitleType } from './title-types';
 
 /** Notes that the user is watching (or just finished) this episode's show. */
 export async function recordActivity(userId: string, episodeKey: string): Promise<void> {
@@ -89,18 +91,40 @@ export async function popularity(): Promise<Map<string, number>> {
   return new Map(rows.map(row => [row.showName, row._count._all]));
 }
 
-/** Average show rating and how many rated, per show (show-level ratings only). */
-export async function showRatings(showNames: string[]): Promise<Map<string, { average: number; count: number }>> {
-  if (showNames.length === 0) return new Map();
-  const rows = await db.rating.groupBy({
-    by: ['targetKey'],
-    where: { targetKey: { in: showNames } },
-    _avg: { score: true },
-    _count: { _all: true },
-  });
-  return new Map(
-    rows.map(row => [row.targetKey, { average: Math.round((row._avg.score ?? 0) * 10) / 10, count: row._count._all }])
+/**
+ * Average rating and how many rated, per title. For one with seasons only ratings of the show
+ * itself; for one without, a rating of any part of it (see lib/social.ts).
+ */
+export async function showRatings(
+  titles: { name: string; type: TitleType }[]
+): Promise<Map<string, { average: number; count: number }>> {
+  const names = (hasSeasons: boolean) =>
+    titles.filter(title => TITLE_TYPES[title.type].hasSeasons === hasSeasons).map(title => title.name);
+  const [shows, wholes] = [names(true), names(false)];
+  const [showRows, wholeRows] = await Promise.all([
+    shows.length === 0
+      ? []
+      : db.rating.groupBy({
+          by: ['targetKey'],
+          where: { targetKey: { in: shows } },
+          _avg: { score: true },
+          _count: { _all: true },
+        }),
+    wholes.length === 0
+      ? []
+      : db.$queryRaw<ScoreRow[]>`
+          SELECT user_id AS "userId", target_key AS "targetKey", score, updated_at AS "updatedAt"
+          FROM ratings WHERE split_part(target_key, '/', 1) = ANY(${wholes})`,
+  ]);
+  const result = new Map(
+    showRows.map(row => [row.targetKey, { average: Math.round((row._avg.score ?? 0) * 10) / 10, count: row._count._all }])
   );
+  const byTitle = Map.groupBy(wholeRows, row => row.targetKey.split('/')[0]);
+  for (const [name, rows] of byTitle) {
+    const scores = oneScoreEach(rows).map(row => row.score);
+    result.set(name, { average: averageScore(scores)!, count: scores.length });
+  }
+  return result;
 }
 
 /** The shows the user watched most recently, newest first. */

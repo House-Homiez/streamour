@@ -59,8 +59,8 @@ export function StartPartyButton({
       type="button"
       onClick={start}
       disabled={state === 'starting'}
-      title="Start a watch party on this episode"
-      aria-label={label ? undefined : 'Start a watch party on this episode'}
+      title="Start a watch party with this"
+      aria-label={label ? undefined : 'Start a watch party with this'}
       className={`${BASE} ${SIZES[size]} ${TONES[tone]} ${className}`}
     >
       <PartyIcon />

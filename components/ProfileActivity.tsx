@@ -2,7 +2,7 @@ import Link from 'next/link';
 
 interface Target {
   targetKey: string;
-  type: 'show' | 'season' | 'episode';
+  kind: string;
   label: string;
   showId: string;
 }
@@ -11,8 +11,6 @@ export interface ProfileActivityData {
   ratings: { target: Target; score: number }[];
   comments: { id: string; target: Target; body: string; createdAt: string }[];
 }
-
-const TYPE_LABEL = { show: 'Show', season: 'Season', episode: 'Episode' } as const;
 
 /** What someone has rated and said: two columns on wide screens. */
 export default function ProfileActivity({
@@ -37,7 +35,7 @@ export default function ProfileActivity({
         </h2>
         {ratings.length === 0 ? (
           <p className="text-sm text-gray-400 rounded-xl bg-gray-900 ring-1 ring-gray-800 p-4">
-            {mine ? 'Nothing rated yet. Rate a show from its page.' : 'Nothing rated yet.'}
+            {mine ? 'Nothing rated yet. Rate a movie or show from its page.' : 'Nothing rated yet.'}
           </p>
         ) : (
           <ul className="rounded-xl bg-gray-900 ring-1 ring-gray-800 divide-y divide-gray-800">
@@ -53,7 +51,7 @@ export default function ProfileActivity({
                   </span>
                   <span className="min-w-0">
                     <span className="block text-sm font-semibold truncate">{target.label}</span>
-                    <span className="block text-xs text-gray-400">{TYPE_LABEL[target.type]} · {score}/10</span>
+                    <span className="block text-xs text-gray-400">{target.kind} · {score}/10</span>
                   </span>
                 </Link>
               </li>

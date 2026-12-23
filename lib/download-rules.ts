@@ -1,22 +1,22 @@
 // Rules for downloading shows to the server. Pure: no network, no disk, tested.
 
-/** Why `name` can't be a show's folder name, or null if it can. */
+/** Why `name` can't be a title's folder name, or null if it can. */
 export function showFolderError(name: unknown): string | null {
   if (typeof name !== 'string' || name.trim() === '') {
-    return 'Give the show a name';
+    return 'Give it a name';
   }
   if (name !== name.trim()) {
-    return "The show's name can't start or end with a space";
+    return "The name can't start or end with a space";
   }
   if (name.length > 100) {
-    return "The show's name is too long";
+    return "The name is too long";
   }
   // No path separators, no characters Windows shares choke on, no control characters.
   if (/[\\/:*?"<>|\u0000-\u001f]/.test(name)) {
-    return 'The show\'s name can\'t contain / \\ : * ? " < > |';
+    return 'The name can\'t contain / \\ : * ? " < > |';
   }
   if (name.startsWith('.') || name.endsWith('.')) {
-    return "The show's name can't start or end with a dot";
+    return "The name can't start or end with a dot";
   }
   return null;
 }

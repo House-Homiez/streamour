@@ -25,8 +25,8 @@ export async function GET() {
   }
 }
 
-// POST { resultId, showName, season }: download a search result into
-// "<showName>/Season <season>/".
+// POST { resultId, showName, type, season }: download a search result into
+// "<showName>/Season <season>/" (season 1 for a movie).
 export async function POST(request: NextRequest) {
   const auth = await requirePermission('download');
   if (auth instanceof NextResponse) return auth;
@@ -40,7 +40,7 @@ export async function POST(request: NextRequest) {
   recordAttempt(key, DOWNLOADS_PER_USER);
 
   try {
-    return NextResponse.json(await startDownload(auth.user, body.resultId, body.showName, body.season));
+    return NextResponse.json(await startDownload(auth.user, body.resultId, body.showName, body.type, body.season));
   } catch (error) {
     return failure(error, 'Could not start the download');
   }

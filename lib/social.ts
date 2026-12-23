@@ -2,6 +2,10 @@
 //
 // Visibility: every signed-in member sees every rating and comment (the site
 // is invite-only). Friends are called out by name next to the averages.
+//
+// A title without seasons (a movie) is rated and discussed as a whole, under its own key.
+// What people left on its "season" or file, before the site knew it was a movie, is read
+// together with that and never rewritten, so it is all still there if it becomes a show.
 
 import fs from 'fs/promises';
 import { db } from './db';
@@ -9,6 +13,8 @@ import { friendIds } from './friends';
 import { resolveMediaPath } from './media-path';
 import { publicUserSelect, toPublicUser, type PublicUser } from './profile';
 import { averageScore, parseTargetKey, type TargetInfo } from './targets';
+import { oneScoreEach, TITLE_TYPES } from './title-types';
+import { factsOf } from './titles';
 
 /** The target, if the key is well-formed and the thing exists in the library. */
 export async function existingTarget(targetKey: unknown): Promise<TargetInfo | null> {
@@ -23,6 +29,17 @@ export async function existingTarget(targetKey: unknown): Promise<TargetInfo | n
     return null;
   }
 }
+
+/** Whether everything in this title counts as being about the title itself. */
+async function isOneThing(showName: string): Promise<boolean> {
+  const facts = await factsOf(showName);
+  return facts !== undefined && !TITLE_TYPES[facts.type].hasSeasons;
+}
+
+/** Rows about a title and everything inside it. */
+const within = (showName: string) => ({
+  OR: [{ targetKey: showName }, { targetKey: { startsWith: `${showName}/` } }],
+});
 
 export interface RatingSummary {
   average: number | null;
@@ -39,19 +56,22 @@ export interface ShowSocial {
 
 /** Ratings and comment counts for a show and everything inside it, in two queries. */
 export async function showSocial(viewerId: string, showName: string): Promise<ShowSocial> {
-  const where = { OR: [{ targetKey: showName }, { targetKey: { startsWith: `${showName}/` } }] };
-  const [ratings, comments, friends] = await Promise.all([
+  const where = within(showName);
+  const [allRatings, comments, friends, whole] = await Promise.all([
     db.rating.findMany({ where, include: { user: { select: publicUserSelect } } }),
     db.comment.groupBy({ by: ['targetKey'], where: { ...where, deletedAt: null }, _count: { _all: true } }),
     friendIds(viewerId),
+    isOneThing(showName),
   ]);
+  const ratings = whole ? oneScoreEach(allRatings) : allRatings;
   const friendSet = new Set(friends);
 
   const byTarget = new Map<string, typeof ratings>();
   for (const rating of ratings) {
-    const list = byTarget.get(rating.targetKey) ?? [];
+    const key = whole ? showName : rating.targetKey;
+    const list = byTarget.get(key) ?? [];
     list.push(rating);
-    byTarget.set(rating.targetKey, list);
+    byTarget.set(key, list);
   }
 
   const result: ShowSocial = { ratings: {}, commentCounts: {} };
@@ -67,14 +87,18 @@ export async function showSocial(viewerId: string, showName: string): Promise<Sh
     };
   }
   for (const row of comments) {
-    result.commentCounts[row.targetKey] = row._count._all;
+    const key = whole ? showName : row.targetKey;
+    result.commentCounts[key] = (result.commentCounts[key] ?? 0) + row._count._all;
   }
   return result;
 }
 
-export async function setRating(userId: string, targetKey: string, score: number | null): Promise<void> {
+export async function setRating(userId: string, target: TargetInfo, score: number | null): Promise<void> {
+  const whole = await isOneThing(target.showName);
+  const targetKey = whole ? target.showName : target.targetKey;
   if (score === null) {
-    await db.rating.deleteMany({ where: { userId, targetKey } });
+    // Taking back a movie's rating takes back all of it, or an older one would reappear.
+    await db.rating.deleteMany({ where: { userId, ...(whole ? within(target.showName) : { targetKey }) } });
     return;
   }
   await db.rating.upsert({
@@ -98,10 +122,11 @@ export interface CommentView {
 
 export async function listComments(
   viewer: { id: string; role: string },
-  targetKey: string
+  target: TargetInfo
 ): Promise<CommentView[]> {
+  const whole = await isOneThing(target.showName);
   const rows = await db.comment.findMany({
-    where: { targetKey, deletedAt: null },
+    where: { ...(whole ? within(target.showName) : { targetKey: target.targetKey }), deletedAt: null },
     orderBy: { createdAt: 'desc' },
     take: 500,
     include: { user: { select: publicUserSelect } },
@@ -115,4 +140,9 @@ export async function listComments(
     canEdit: row.userId === viewer.id,
     canDelete: row.userId === viewer.id || viewer.role === 'OWNER',
   }));
+}
+
+export async function addComment(userId: string, target: TargetInfo, body: string): Promise<void> {
+  const targetKey = (await isOneThing(target.showName)) ? target.showName : target.targetKey;
+  await db.comment.create({ data: { userId, targetKey, body } });
 }

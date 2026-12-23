@@ -2,7 +2,7 @@ import AppShell from '@/components/AppShell';
 import DownloadsClient from '@/components/DownloadsClient';
 import { PageHeader } from '@/components/ui';
 import { downloadsConfigured } from '@/lib/downloads';
-import { scanLibrary } from '@/lib/library';
+import { libraryTitles } from '@/lib/titles';
 import { requireViewer } from '@/lib/viewer';
 
 export const dynamic = 'force-dynamic';
@@ -12,13 +12,13 @@ export default async function DownloadsPage() {
   const { menu } = await requireViewer();
   const allowed = menu.permissions.download;
   const configured = downloadsConfigured();
-  const showNames = allowed && configured ? (await scanLibrary()).map(show => show.name) : [];
+  const titles = allowed && configured ? await libraryTitles() : [];
 
   return (
     <AppShell me={menu} width="max-w-5xl">
       <PageHeader
         title="Downloads"
-        subtitle="Search for a show and it downloads straight to the server, over the private connection, into the right season folder."
+        subtitle="Search for a movie or show and it downloads straight to the server, over the private connection."
       />
       {!allowed ? (
         <p className="rounded-xl bg-gray-900 ring-1 ring-gray-800 p-5 text-gray-300">
@@ -29,7 +29,7 @@ export default async function DownloadsPage() {
           Downloads are not set up on this server.
         </p>
       ) : (
-        <DownloadsClient showNames={showNames} />
+        <DownloadsClient titles={titles} />
       )}
     </AppShell>
   );

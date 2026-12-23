@@ -3,8 +3,8 @@ import AppShell from '@/components/AppShell';
 import BulkUploadClient from '@/components/BulkUploadClient';
 import { PageHeader } from '@/components/ui';
 import UploadClient from '@/components/UploadClient';
-import { scanLibrary } from '@/lib/library';
 import { driveSpace } from '@/lib/storage';
+import { libraryTitles } from '@/lib/titles';
 import { uploadsConfigured } from '@/lib/uploads';
 import { requireViewer } from '@/lib/viewer';
 
@@ -20,7 +20,7 @@ export default async function UploadPage({
   const { upload, bulkUpload } = menu.permissions;
   const allowed = upload || bulkUpload;
   const configured = uploadsConfigured();
-  const showNames = allowed && configured ? (await scanLibrary()).map(show => show.name) : [];
+  const titles = allowed && configured ? await libraryTitles() : [];
   const freeBytes = allowed && configured ? ((await driveSpace())?.free ?? null) : null;
   // ?bulk=1 when both are allowed; otherwise whichever one is.
   const bulk = bulkUpload && (!upload || (await searchParams).bulk === '1');
@@ -32,12 +32,12 @@ export default async function UploadPage({
         subtitle={
           bulk
             ? 'Add many movies and episodes from this computer at once. Each appears in the library when its upload finishes.'
-            : 'Add episode files from this computer to a show. They appear in the library when the upload finishes.'
+            : 'Add a movie, or episodes of a show, from this computer. They appear in the library when the upload finishes.'
         }
       />
       {!allowed ? (
         <p className="rounded-xl bg-gray-900 ring-1 ring-gray-800 p-5 text-gray-300">
-          Your account can&apos;t upload shows. An owner can turn that on for you on the Users page.
+          Your account can&apos;t upload movies or shows. An owner can turn that on for you on the Users page.
         </p>
       ) : !configured ? (
         <p className="rounded-xl bg-gray-900 ring-1 ring-gray-800 p-5 text-gray-300">
@@ -48,7 +48,7 @@ export default async function UploadPage({
           {upload && bulkUpload && (
             <nav aria-label="Kind of upload" className="inline-flex p-1 mb-6 rounded-full bg-gray-900 ring-1 ring-gray-800">
               {[
-                { href: '/upload', label: 'One show', current: !bulk },
+                { href: '/upload', label: 'One title', current: !bulk },
                 { href: '/upload?bulk=1', label: 'Bulk upload', current: bulk },
               ].map(tab => (
                 <Link
@@ -65,9 +65,9 @@ export default async function UploadPage({
             </nav>
           )}
           {bulk ? (
-            <BulkUploadClient showNames={showNames} freeBytes={freeBytes} />
+            <BulkUploadClient showNames={titles.map(title => title.name)} freeBytes={freeBytes} />
           ) : (
-            <UploadClient showNames={showNames} freeBytes={freeBytes} />
+            <UploadClient titles={titles} freeBytes={freeBytes} />
           )}
         </>
       )}

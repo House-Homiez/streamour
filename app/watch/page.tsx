@@ -11,8 +11,10 @@ import TrackMenu from '@/components/TrackMenu';
 import Link from 'next/link';
 import Discussion from '@/components/Discussion';
 import { ArrowLeftIcon, ChevronRightIcon, CommentIcon, PartyIcon, PlayIcon } from '@/components/icons';
+import { plural } from '@/lib/format';
 import { useShowSocial } from '@/lib/use-show-social';
 import { imageUrl } from '@/lib/images';
+import { mainVideo, TITLE_TYPES, type TitleType } from '@/lib/title-types';
 
 // TypeScript interfaces for show data
 interface Episode {
@@ -27,6 +29,7 @@ interface Season {
 }
 
 interface Show {
+  type: TitleType;
   id: string;
   name: string;
   thumbnail: string | null;
@@ -90,8 +93,11 @@ function WatchPageContent() {
   const [canParty, setCanParty] = useState(false);
   const [viewer, setViewer] = useState<{ displayName: string; avatarUrl: string | null } | null>(null);
   // Ratings and comments for this episode, shown under the video.
-  const socialKey = videoUrl ? episodeKeyFromVideoPath(videoUrl) : null;
-  const { social, rate, setCommentCount } = useShowSocial(socialKey ? socialKey.split('/')[0] : null);
+  const episodeKey = videoUrl ? episodeKeyFromVideoPath(videoUrl) : null;
+  const hasSeasons = TITLE_TYPES[showData?.type ?? 'tv'].hasSeasons;
+  // A movie is rated and discussed as a whole. Not known until the title has loaded.
+  const socialKey = loading ? null : showData && !hasSeasons ? showData.name : episodeKey;
+  const { social, rate, setCommentCount } = useShowSocial(episodeKey ? episodeKey.split('/')[0] : null);
 
   const audioTrack = validAudio(
     tracks.audio,
@@ -129,7 +135,6 @@ function WatchPageContent() {
 
   // Start a watch party on this episode and go to its room.
   const startParty = async () => {
-    const episodeKey = videoUrl ? episodeKeyFromVideoPath(videoUrl) : null;
     if (!episodeKey || startingParty) return;
     setStartingParty(true);
     try {
@@ -403,6 +408,8 @@ function WatchPageContent() {
     if (!showData || currentSeasonIndex === -1 || currentEpisodeIndex === -1) {
       return null;
     }
+    // After a movie comes nothing: its other videos are for the viewer to pick.
+    if (!TITLE_TYPES[showData.type].playsOn) return null;
 
     const currentSeason = showData.seasons[currentSeasonIndex];
 
@@ -705,14 +712,24 @@ function WatchPageContent() {
 
   const info = parseVideoUrl(videoUrl);
   const hasSubtitles = Boolean(subtitlesUrl);
-  const episodeTitle = info ? info.episodeName.replace(/\.(mp4|mkv)$/i, '') : decodeURIComponent(title);
+  const videos = showData?.seasons.flatMap(s => s.episodes) ?? [];
+  // The movie itself goes by its title; a second part or a bonus feature by its own name.
+  const isTheMovie =
+    showData !== null && !hasSeasons && mainVideo(showData.name, videos)?.path === videoUrl;
+  const episodeTitle = isTheMovie
+    ? showData.name
+    : info
+      ? info.episodeName.replace(/\.(mp4|mkv)$/i, '')
+      : decodeURIComponent(title);
   const episodeRating = socialKey ? social.ratings[socialKey] : undefined;
   const episodeComments = socialKey ? (social.commentCounts[socialKey] ?? 0) : 0;
   const season = showData && currentSeasonIndex >= 0 ? showData.seasons[currentSeasonIndex] : null;
+  // Beside the video: the season's episodes, or a movie's other videos when it has any.
+  const listed = !season ? [] : hasSeasons ? season.episodes : videos.length > 1 ? videos : [];
   const episodeHref = (episode: Episode) =>
     `/watch?${new URLSearchParams({
       video: episode.path,
-      title: `${showData?.name ?? ''} - ${season?.name ?? ''} - ${episode.name}`,
+      title: [showData?.name, hasSeasons ? season?.name : null, episode.name].filter(Boolean).join(' - '),
       ...(episode.subtitles ? { subtitles: episode.subtitles } : {}),
     }).toString()}`;
   const CONTROL =
@@ -723,7 +740,7 @@ function WatchPageContent() {
       <header className="h-14 px-3 sm:px-6 flex items-center gap-3 border-b border-gray-800">
         <button
           onClick={() => router.push(showId ? `/show/${showId}` : '/')}
-          aria-label={showId ? 'Back to the show' : 'Back to home'}
+          aria-label={showId ? `Back to ${info?.showName ?? 'its page'}` : 'Back to home'}
           className="w-10 h-10 shrink-0 inline-flex items-center justify-center rounded-lg text-gray-300 hover:text-white hover:bg-gray-800"
         >
           <ArrowLeftIcon />
@@ -733,7 +750,11 @@ function WatchPageContent() {
         </Link>
       </header>
 
-      <main className="mx-auto max-w-[100rem] sm:px-6 lg:px-8 sm:py-6 xl:grid xl:grid-cols-[minmax(0,1fr)_24rem] xl:gap-8">
+      <main
+        className={`mx-auto max-w-[100rem] sm:px-6 lg:px-8 sm:py-6 ${
+          loading || listed.length > 0 ? 'xl:grid xl:grid-cols-[minmax(0,1fr)_24rem] xl:gap-8' : ''
+        }`}
+      >
         <div className="min-w-0">
         <div className="relative bg-black sm:rounded-xl overflow-hidden">
           {/* Subtitle styles */}
@@ -841,7 +862,7 @@ function WatchPageContent() {
                   <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
                 </svg>
                 <p className="font-semibold mb-2">
-                  {transcodeProgress !== null && transcodeProgress < 100 ? 'Getting this episode ready…' : 'Loading…'}
+                  {transcodeProgress !== null && transcodeProgress < 100 ? 'Getting this video ready…' : 'Loading…'}
                 </p>
                 {transcodeProgress !== null && transcodeProgress < 100 && (
                   <>
@@ -849,7 +870,7 @@ function WatchPageContent() {
                       <div className="bg-red-500 h-2 rounded-full transition-all" style={{ width: `${transcodeProgress}%` }} />
                     </div>
                     <p className="text-sm text-gray-400">
-                      {transcodeProgress}% · the first play of an episode takes longer
+                      {transcodeProgress}% · the first play of a video takes longer
                     </p>
                   </>
                 )}
@@ -864,10 +885,10 @@ function WatchPageContent() {
             <p className="text-sm text-gray-400 mr-auto">
               {info && showId ? (
                 <Link href={`/show/${showId}`} className="font-semibold text-gray-100 hover:text-red-300">
-                  {info.showName}
+                  {isTheMovie ? TITLE_TYPES[showData.type].label : info.showName}
                 </Link>
               ) : null}
-              {info ? ` · ${info.seasonName}` : ''}
+              {info && hasSeasons ? ` · ${info.seasonName}` : ''}
               {episodeRating?.average != null ? (
                 <span className="text-rec font-semibold"> · ★ {episodeRating.average.toFixed(1)}</span>
               ) : null}
@@ -881,7 +902,7 @@ function WatchPageContent() {
                 <button
                   onClick={startParty}
                   disabled={startingParty}
-                  title="Watch this episode together: open a watch party"
+                  title="Watch this together: open a watch party"
                   className={`${CONTROL} bg-gray-800 hover:bg-gray-700 text-gray-50 disabled:opacity-60`}
                 >
                   <PartyIcon width={18} height={18} />
@@ -981,7 +1002,7 @@ function WatchPageContent() {
           {socialKey && (
             <section id="discussion" aria-labelledby="discussion-heading" className="mt-8 scroll-mt-4">
               <h2 id="discussion-heading" className="text-lg font-bold mb-4">
-                Ratings &amp; comments on this episode
+                {hasSeasons ? 'Ratings & comments on this episode' : 'Ratings & comments'}
               </h2>
               <Discussion
                 key={socialKey}
@@ -1022,16 +1043,14 @@ function WatchPageContent() {
         </div>
         </div>
 
-        {season && (
-          <aside aria-label="Episodes" className="px-4 sm:px-0 mt-8 xl:mt-0 pb-10">
-            <h2 className="text-lg font-bold">{season.name}</h2>
-            <p className="text-sm text-gray-400 mb-3">
-              {season.episodes.length} episode{season.episodes.length === 1 ? '' : 's'}
-            </p>
+        {season && listed.length > 0 && (
+          <aside aria-label={hasSeasons ? 'Episodes' : 'Videos'} className="px-4 sm:px-0 mt-8 xl:mt-0 pb-10">
+            <h2 className="text-lg font-bold">{hasSeasons ? season.name : 'Videos'}</h2>
+            <p className="text-sm text-gray-400 mb-3">{plural(listed.length, hasSeasons ? 'episode' : 'video')}</p>
             <ol className="space-y-1">
-              {season.episodes.map((episode, index) => {
-                const playing = index === currentEpisodeIndex;
-                const upNext = index === currentEpisodeIndex + 1;
+              {listed.map((episode, index) => {
+                const playing = episode.path === videoUrl;
+                const upNext = hasSeasons && index === currentEpisodeIndex + 1;
                 return (
                   <li key={episode.path}>
                     <Link
@@ -1069,7 +1088,7 @@ function WatchPageContent() {
                         <span className="block text-sm font-semibold leading-snug line-clamp-2 group-hover:text-red-300">
                           {episode.name}
                         </span>
-                        <span className="block text-xs text-gray-400 mt-0.5">Episode {index + 1}</span>
+                        {hasSeasons && <span className="block text-xs text-gray-400 mt-0.5">Episode {index + 1}</span>}
                       </span>
                     </Link>
                   </li>

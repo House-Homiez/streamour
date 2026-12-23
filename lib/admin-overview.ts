@@ -1,9 +1,10 @@
 // The numbers and recent activity on the owner's Admin page.
 
 import { db } from './db';
-import { scanLibrary } from './library';
 import { publicUserSelect, toPublicUser } from './profile';
-import { parseTargetKey } from './targets';
+import { describeTarget } from './profile-data';
+import { TITLE_TYPES, typesAmong } from './title-types';
+import { titleFacts } from './titles';
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -11,7 +12,7 @@ export async function adminOverview() {
   const now = new Date();
   const weekAgo = new Date(now.getTime() - WEEK_MS);
   const [
-    shows,
+    titles,
     members,
     disabled,
     activeSessions,
@@ -23,7 +24,7 @@ export async function adminOverview() {
     newest,
     recentComments,
   ] = await Promise.all([
-    scanLibrary(),
+    titleFacts(),
     db.user.count({ where: { disabledAt: null } }),
     db.user.count({ where: { disabledAt: { not: null } } }),
     db.session.findMany({
@@ -50,10 +51,12 @@ export async function adminOverview() {
     }),
   ]);
 
+  const library = [...titles.values()].filter(title => title.videoCount > 0);
+  const shows = library.filter(title => TITLE_TYPES[title.type].hasSeasons);
   return {
-    shows: shows.length,
-    seasons: shows.reduce((sum, show) => sum + show.seasons.length, 0),
-    episodes: shows.reduce((sum, show) => sum + show.seasons.reduce((n, season) => n + season.episodes.length, 0), 0),
+    titles: library.length,
+    byType: typesAmong(library).map(type => ({ type, count: library.filter(title => title.type === type).length })),
+    episodes: shows.reduce((sum, show) => sum + show.videoCount, 0),
     members,
     disabled,
     activeThisWeek: activeSessions.length,
@@ -64,7 +67,7 @@ export async function adminOverview() {
     downloads,
     newest: newest.map(user => ({ user: toPublicUser(user), joinedAt: user.createdAt, role: user.role })),
     recentComments: recentComments.flatMap(comment => {
-      const target = parseTargetKey(comment.targetKey);
+      const target = describeTarget(comment.targetKey, titles);
       return target
         ? [{ id: comment.id, user: toPublicUser(comment.user), body: comment.body, createdAt: comment.createdAt, label: target.label, showId: target.showId }]
         : [];

@@ -69,6 +69,7 @@ streamour/
 │   ├── catalog.ts                # buildCatalog()/buildHome(): show cards and the home page for one viewer
 │   ├── activity.ts, activity-rules.ts  # Watch history per show, friends' badges, popularity, My list, recommendations, categories
 │   ├── posters.ts, poster-rules.ts      # Posters owners chose: showsWithPosters(), upload/reset/hide; the rules (pure, tested)
+│   ├── title-types.ts, titles.ts # Movie or TV show: what differs, the guess (pure, tested); the types people chose
 │   ├── images.ts                 # imageUrl()/imageSrcSet(): URLs for /api/img at the allowed widths
 │   ├── viewer.ts                 # requireViewer(): the signed-in user for server-rendered pages (redirects to /login)
 │   ├── tracks.ts, media-probe.ts # Audio/subtitle track types and defaults (pure); ffprobe of a file's streams
@@ -125,6 +126,7 @@ streamour/
 - **Social**: friends (request/accept by username), ratings out of 10 and comments on shows, seasons and episodes, profile pages. Every member sees every rating and comment; friends' ratings are shown by name
 - **Home**: continue watching first, then other things in progress, recently watched, My list, popular with friends, popular, top rated, and a row per category
 - **Friends' activity**: under each show, friends who are watching it now, recommend it, or have watched it (`show_activity`, `recommendations`); a Settings switch (`users.share_activity`) hides your watching from friends
+- **Movies and TV shows**: each title is one or the other; Home and Browse filter by it (`?type=movie`), owners correct it on the title's page
 - **My list** and **Recommend** per show; **categories** are assigned by owners in Admin (the library has no genre data)
 - **Watch parties**: a member opens a room on an episode (`/party/<id>`); everyone's player follows one shared clock, so play, pause and seek by anyone apply to all. Chat, people list, room admins, episode picker. People without an account join as guests with the room's 4-digit code
 - **Audio and subtitle tracks**: MKV episodes offer every audio track (sub/dub) and every text subtitle track; in a party the host can fix them for everyone
@@ -147,6 +149,8 @@ media/
         ├── 01 - Episode Name.srt  # Optional: external SRT (takes priority over embedded)
         └── 01 - Episode Name.jpg  # Episode thumbnail (same base name)
 ```
+
+A movie has the same layout: `Movie Name (2019)/Season 1/Movie Name (2019).mkv`. The site hides the season.
 
 **Subtitle Priority:**
 1. External `.srt` file (if exists, same base name as video)
@@ -184,8 +188,17 @@ with `requirePermission('<key>')`** (`lib/auth.ts`); server pages read
 `menu.permissions` from `requireViewer()`, client pages `me.permissions` from `useMe()`.
 Never check the columns directly. Permissions are granted on `/users`: nobody changes
 their own or an owner's, and only owners grant `manageUsers`. `upload` and `bulkUpload` open
-different forms on `/upload` but use the same routes, which accept either. The library has no
-movie type: bulk upload stores a movie as `<Title>/Season 1/<Title>.<ext>`.
+different forms on `/upload` but use the same routes, which accept either.
+
+**Movies and TV shows** (`lib/title-types.ts`, `lib/titles.ts`): every title has a type, a key of
+`TITLE_TYPES`. It is a label, not a place: a movie is stored like a show, as
+`<Title>/Season 1/<file>`, and files never move, because progress, ratings and comments hang on
+their paths. The type is the title's row in `titles` when an owner or whoever added it said so,
+else `guessTitleType()` (one video not named like an episode is a movie). Only owners change an
+existing title's type. **Ask what a type is like (`TITLE_TYPES[type].hasSeasons`, `playsOn`,
+`noun`), never `type === 'movie'`**, so that adding a type (audiobooks, music) starts with an entry
+there. Get types from `showsWithPosters()`/`buildCatalog()`, `titleFacts()` or `factsOf()`, and
+write "Season 1 · 01 - Pilot" lines with `videoPlace()`, which leaves them out for a movie.
 
 Other people only ever see a user through `toPublicUser()` (`lib/profile.ts`): never
 return a `User` row, or an email address, from a route someone else can call. Passwords
@@ -211,7 +224,10 @@ it lets members through, and guests only inside the show their room is playing.
 
 Ratings and comments attach to a **target key** (`lib/targets.ts`): the media-relative
 path of a show (`Show`), season (`Show/Season 1`) or episode (the episode key). Writes
-check that the target exists on disk (`existingTarget()` in `lib/social.ts`).
+check that the target exists on disk (`existingTarget()` in `lib/social.ts`). A title without
+seasons is rated and discussed as a whole, under its own key: `lib/social.ts` reads what was left
+on its season or file together with that (one score per person, `oneScoreEach()`), and never
+rewrites it.
 
 Email (`lib/mail.ts`): `MAIL_PROVIDER=log` (default; prints to the server log, and
 staging is pinned to it) or `resend` (needs `RESEND_API_KEY`, `MAIL_FROM`). `APP_URL`
@@ -294,6 +310,7 @@ kept. Restore with `tools/restore-db.sh`; runbook on the wiki's Home Server page
 | `/api/admin/invites` | GET/POST, DELETE `/[id]` | Owner: list, create, revoke invites |
 | `/api/admin/storage` | DELETE | Owner: delete `{ target }` (a target key) from the server for good |
 | `/api/admin/posters?show=` | PUT/PATCH | Owner: upload a poster (raw JPEG/PNG bytes); `{ use: "original" \| "none" }` removes it or brings the original back |
+| `/api/admin/titles?show=` | PUT | Owner: `{ type }`, whether a title is a `movie` or `tv` |
 | `/api/admin/members` | GET, PATCH `/[id]` | Needs `manageUsers`: list people; change permissions, disable; role changes are owner-only |
 | `/api/me` | GET/PATCH | Your account; edit display name, username, email |
 | `/api/me/password`, `/api/me/avatar`, `/api/me/sessions` | | Change password, set/remove picture, list/revoke devices |
@@ -319,8 +336,8 @@ kept. Restore with `tools/restore-db.sh`; runbook on the wiki's Home Server page
 | `/api/me/profile` | GET | Your own profile as others see it (works without a username) |
 | `/api/downloads/search?q=` | GET | Needs `download`: `{ results, indexers }`; results carry an id, never a link; `indexers` says which answered |
 | `/api/downloads/status` | GET | Needs `download`: indexer names, torrent client connection, speed, free space |
-| `/api/downloads` | GET/POST, DELETE `/[id]` | Needs `download`: list; start `{ resultId, showName, season }`; cancel or clear |
-| `/api/uploads` | POST | Needs `upload` or `bulkUpload`: open an upload `{ showName, season, fileName, size }` |
+| `/api/downloads` | GET/POST, DELETE `/[id]` | Needs `download`: list; start `{ resultId, showName, type, season }`; cancel or clear |
+| `/api/uploads` | POST | Needs `upload` or `bulkUpload`: open an upload `{ showName, type, season, fileName, size }` |
 | `/api/uploads/[id]` | GET/PUT/POST/DELETE | Bytes received; next chunk (`?offset=`, raw body); finish; cancel |
 | `/api/hls/[...path]` | GET | `<video>/master.m3u8`, `playlist.m3u8`, `segmentNNN.ts`, `a<N>/...` (audio track N), `progress` |
 | `/api/tracks/[...path]` | GET | Audio tracks and subtitles of an episode |

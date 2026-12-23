@@ -156,7 +156,7 @@ export default function AppShell({
         </Link>
         <form action="/browse" method="get" role="search" className="flex-1 flex justify-center min-w-0">
           <label htmlFor="shell-search" className="sr-only">
-            Search shows
+            Search movies and shows
           </label>
           <span className="relative w-full max-w-xl">
             <BrowseIcon
@@ -168,7 +168,7 @@ export default function AppShell({
               id="shell-search"
               name="q"
               type="search"
-              placeholder="Search shows"
+              placeholder="Search movies and shows"
               className="w-full h-10 pl-10 pr-4 rounded-full bg-gray-900 border border-gray-800 text-sm placeholder:text-gray-500 focus:outline-none focus:border-gray-500"
             />
           </span>

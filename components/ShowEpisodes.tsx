@@ -1,29 +1,14 @@
 'use client';
 
 import { useState } from 'react';
-import Link from 'next/link';
 import Discussion from './Discussion';
 import DiscussionPanel from './DiscussionPanel';
 import type { CommentViewer } from './CommentThread';
-import { SaveEpisodeLink } from './SaveButtons';
 import SocialChip from './SocialChip';
-import { StartPartyButton } from './ShowActions';
-import { PlayIcon } from './icons';
-import { imageSrcSet, imageUrl } from '@/lib/images';
+import VideoList, { type VideoRow } from './VideoList';
 import { seasonTargetKey, showTargetKey } from '@/lib/targets';
 import { useShowSocial } from '@/lib/use-show-social';
 import type { ShowSocial } from '@/lib/social';
-
-export interface EpisodeRow {
-  name: string;
-  href: string;
-  episodeKey: string;
-  /** Size of the video file. */
-  bytes: number;
-  thumbnail: string | null;
-  /** 0-100 when the viewer is part-way through it. */
-  percent: number | null;
-}
 
 /**
  * The interactive part of a show's page: ratings and comments for the show
@@ -40,7 +25,7 @@ export default function ShowEpisodes({
 }: {
   showName: string;
   seasonName: string;
-  episodes: EpisodeRow[];
+  episodes: VideoRow[];
   initialSocial: ShowSocial;
   /** Whether the viewer may start watch parties. */
   canParty: boolean;
@@ -69,72 +54,25 @@ export default function ShowEpisodes({
         </div>
         {seasonNav}
 
-      <ol className="mt-4 space-y-1">
-        {episodes.map((episode, index) => (
-          <li key={episode.episodeKey} className="flex items-center gap-3 sm:gap-4 p-2 -mx-2 rounded-xl hover:bg-gray-900">
-            <Link
-              href={episode.href}
-              prefetch={false}
-              className="group relative block w-28 sm:w-44 shrink-0 aspect-video rounded-lg overflow-hidden bg-gray-800"
-              aria-label={`Play ${episode.name}`}
-            >
-              {episode.thumbnail && (
-                // eslint-disable-next-line @next/next/no-img-element -- resized by our own /api/img
-                <img
-                  src={imageUrl(episode.thumbnail, 320)}
-                  srcSet={imageSrcSet(episode.thumbnail, [160, 320])}
-                  sizes="(min-width: 640px) 176px, 112px"
-                  alt=""
-                  width={320}
-                  height={180}
-                  loading={index < 4 ? 'eager' : 'lazy'}
-                  decoding="async"
-                  className="absolute inset-0 w-full h-full object-cover"
-                />
-              )}
-              <span className="absolute inset-0 flex items-center justify-center">
-                <span className="w-9 h-9 rounded-full bg-canvas/80 group-hover:bg-red-600 flex items-center justify-center transition-colors">
-                  <PlayIcon width={16} height={16} className="ml-0.5" />
-                </span>
-              </span>
-              {episode.percent !== null && (
-                <span className="absolute inset-x-0 bottom-0 h-1 bg-gray-700/80">
-                  <span className="block h-full bg-red-500" style={{ width: `${Math.max(3, episode.percent)}%` }} />
-                </span>
-              )}
-            </Link>
-            <div className="min-w-0 flex-1">
-              <Link href={episode.href} prefetch={false} className="block font-semibold text-sm sm:text-base leading-snug hover:text-red-300 line-clamp-2">
-                {episode.name}
-              </Link>
-              <p className="text-xs text-gray-400 mt-0.5">
-                Episode {index + 1}
-                {episode.percent !== null && episode.percent >= 1 ? ` · ${Math.round(episode.percent)}% watched` : ''}
-              </p>
-              <div className="flex flex-wrap items-center gap-2 mt-2">
-                <SocialChip
-                  label={episode.name}
-                  rating={social.ratings[episode.episodeKey]}
-                  commentCount={social.commentCounts[episode.episodeKey] ?? 0}
-                  onOpen={() =>
-                    setDiscussion({
-                      targetKey: episode.episodeKey,
-                      title: episode.name,
-                      subtitle: `${showName} · ${seasonName}`,
-                    })
-                  }
-                />
-              </div>
-            </div>
-            <div className="flex flex-col sm:flex-row gap-2 shrink-0">
-              <SaveEpisodeLink episodeKey={episode.episodeKey} name={episode.name} bytes={episode.bytes} />
-              {canParty && (
-                <StartPartyButton episodeKey={episode.episodeKey} label="" size="icon" className="shrink-0" />
-              )}
-            </div>
-          </li>
-        ))}
-      </ol>
+        <VideoList
+          videos={episodes}
+          canParty={canParty}
+          lineFor={index => `Episode ${index + 1}`}
+          extraFor={episode => (
+            <SocialChip
+              label={episode.name}
+              rating={social.ratings[episode.episodeKey]}
+              commentCount={social.commentCounts[episode.episodeKey] ?? 0}
+              onOpen={() =>
+                setDiscussion({
+                  targetKey: episode.episodeKey,
+                  title: episode.name,
+                  subtitle: `${showName} · ${seasonName}`,
+                })
+              }
+            />
+          )}
+        />
       </section>
 
       <section id="discussion" aria-labelledby="discussion-heading" className="min-w-0 scroll-mt-20">

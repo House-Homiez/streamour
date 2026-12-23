@@ -5,12 +5,11 @@
 // is a title with one season holding one file named after the movie.
 
 import { guessShowAndSeason, seasonError, showFolderError } from './download-rules';
+import type { TitleType } from './title-types';
 import { uploadFileNameError } from './upload-rules';
 
-export type TitleKind = 'movie' | 'tv';
-
 export interface TitleLabel {
-  kind: TitleKind;
+  kind: TitleType;
   /** The movie's title, or the name of the show. */
   title: string;
   /** Only used for TV; as typed. */
@@ -78,6 +77,20 @@ export function guessLabel(fileName: string, known: readonly string[] = []): Tit
   const base = cleanTitle(dated ? dated[1] : name.replace(RELEASE_WORDS, ''));
   const title = dated && base ? `${base} (${dated[2]})` : base;
   return { kind: 'movie', title: knownTitle(title, known) ?? title, season: '1' };
+}
+
+/**
+ * What a search result on the Downloads page most likely is. Unlike a file, a release can be
+ * a whole season or show ("Show S02 1080p", "Show Seasons 1-4").
+ */
+export function guessRelease(release: string, known: readonly string[] = []): TitleLabel {
+  // Release names have dots but no extension.
+  const label = guessLabel(`${release}.mkv`, known);
+  if (label.kind === 'tv') return label;
+  if (!/(^|[\s._([-])(S\d{1,2}|Seasons?[\s._-]*\d{1,2}|Complete[\s._-]+Series)(?![a-z0-9])/i.test(release)) return label;
+  const guess = guessShowAndSeason(release);
+  const title = cleanTitle(guess.showName.replace(/[\s._([-]+(Seasons|Complete)\b.*$/i, ''));
+  return { kind: 'tv', title: knownTitle(title, known) ?? title, season: String(guess.season) };
 }
 
 export interface FileGroup<F> {

@@ -7,6 +7,8 @@ import { episodeKeyFromVideoPath, parseEpisodeKey } from './episode-key';
 import { findShow, type Episode, type Season, type Show } from './library';
 import { getMediaDir } from './media-path';
 import { episodeFileName } from './save-rules';
+import { TITLE_TYPES } from './title-types';
+import { factsOf } from './titles';
 import type { ZipEntry } from './zip-stream';
 
 /** `Show/Season 1/01.mkv` for a media URL of the library, and where that is on disk. */
@@ -46,9 +48,11 @@ export async function savableEpisode(episodeKey: unknown): Promise<SavableFile |
   const stat = await fs.stat(file.filePath).catch(() => null);
   if (!stat?.isFile()) return null;
   const onlyEpisode = show.seasons.length === 1 && season.episodes.length === 1;
+  const facts = await factsOf(show.name);
+  const seasonName = facts && !TITLE_TYPES[facts.type].hasSeasons ? null : season.name;
   return {
     filePath: file.filePath,
-    fileName: episodeFileName(show.name, season.name, path.basename(file.filePath), onlyEpisode),
+    fileName: episodeFileName(show.name, seasonName, path.basename(file.filePath), onlyEpisode),
     size: stat.size,
     modified: stat.mtime,
   };
