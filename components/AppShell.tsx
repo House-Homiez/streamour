@@ -36,7 +36,7 @@ interface NavGroup {
 function navGroups(me: MenuUser | null): NavGroup[] {
   const manage: NavItem[] = [
     ...(me?.permissions.download ? [{ href: '/downloads', label: 'Downloads', icon: DownloadIcon }] : []),
-    ...(me?.permissions.upload ? [{ href: '/upload', label: 'Upload', icon: UploadIcon }] : []),
+    ...(me?.permissions.upload || me?.permissions.bulkUpload ? [{ href: '/upload', label: 'Upload', icon: UploadIcon }] : []),
     ...(me?.permissions.manageUsers ? [{ href: '/users', label: 'Users', icon: UsersCogIcon }] : []),
     ...(me?.role === 'OWNER' ? [{ href: '/admin', label: 'Admin', icon: ShieldIcon }] : []),
   ];

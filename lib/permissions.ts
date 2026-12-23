@@ -4,13 +4,13 @@
 // Each permission is a column on `users`. Owners always have every permission;
 // the columns only matter for members.
 
-export type PermissionKey = 'manageUsers' | 'download' | 'upload' | 'createParties';
+export type PermissionKey = 'manageUsers' | 'download' | 'upload' | 'bulkUpload' | 'createParties';
 export type PermissionSet = Record<PermissionKey, boolean>;
 
 export interface PermissionInfo {
   key: PermissionKey;
   /** The `users` column (Prisma field) that stores it. */
-  field: 'canManageUsers' | 'canDownload' | 'canUpload' | 'canCreateParties';
+  field: 'canManageUsers' | 'canDownload' | 'canUpload' | 'canBulkUpload' | 'canCreateParties';
   label: string;
   description: string;
   /** What a new account starts with. Keep in sync with the column default. */
@@ -40,6 +40,13 @@ export const PERMISSIONS: readonly PermissionInfo[] = [
     default: false,
   },
   {
+    key: 'bulkUpload',
+    field: 'canBulkUpload',
+    label: 'Can bulk upload',
+    description: 'Upload many movies and shows at once, labelling each file.',
+    default: false,
+  },
+  {
     key: 'manageUsers',
     field: 'canManageUsers',
     label: 'Can configure users',
@@ -53,6 +60,7 @@ export interface PermissionHolder {
   canManageUsers: boolean;
   canDownload: boolean;
   canUpload: boolean;
+  canBulkUpload: boolean;
   canCreateParties: boolean;
 }
 
@@ -74,6 +82,7 @@ export function permissionsOf(user: PermissionHolder): PermissionSet {
     manageUsers: hasPermission(user, 'manageUsers'),
     download: hasPermission(user, 'download'),
     upload: hasPermission(user, 'upload'),
+    bulkUpload: hasPermission(user, 'bulkUpload'),
     createParties: hasPermission(user, 'createParties'),
   };
 }

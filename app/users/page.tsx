@@ -31,6 +31,7 @@ function asActor(me: Me) {
     canManageUsers: me.permissions.manageUsers,
     canDownload: me.permissions.download,
     canUpload: me.permissions.upload,
+    canBulkUpload: me.permissions.bulkUpload,
     canCreateParties: me.permissions.createParties,
   };
 }
@@ -211,14 +212,15 @@ function Members({ me }: { me: Me }) {
   );
   const active = members.filter(member => !member.disabled);
   const owners = members.filter(member => member.role === 'OWNER').length;
-  const count = (key: PermissionKey) => active.filter(member => member.role === 'OWNER' || member.permissions[key]).length;
+  const count = (...keys: PermissionKey[]) =>
+    active.filter(member => member.role === 'OWNER' || keys.some(key => member.permissions[key])).length;
 
   return (
     <div>
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
         <StatTile label="People" value={active.length} hint={owners === 1 ? '1 owner' : `${owners} owners`} />
         <StatTile label="Can download shows" value={count('download')} hint="owners included" />
-        <StatTile label="Can upload" value={count('upload')} hint="owners included" />
+        <StatTile label="Can upload" value={count('upload', 'bulkUpload')} hint="owners included" />
         <StatTile
           label="Disabled"
           value={members.length - active.length}

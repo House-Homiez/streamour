@@ -49,7 +49,7 @@ streamour/
 │   ├── show/[id]/page.tsx        # Show: actions, friends on it, season tabs, episodes (server-rendered)
 │   ├── browse/page.tsx           # Search, categories, sorting (server-rendered; works without script)
 │   ├── list/page.tsx             # My list
-│   ├── upload/page.tsx           # Upload episode files from the browser (needs the `upload` permission)
+│   ├── upload/page.tsx           # Upload episode files from the browser (`upload`), or many titles at once with ?bulk=1 (`bulkUpload`)
 │   ├── downloads/page.tsx        # Search and download shows (needs the `download` permission)
 │   ├── watch/page.tsx            # Video player with progress tracking
 │   ├── layout.tsx, globals.css   # Root layout; design tokens
@@ -90,6 +90,8 @@ streamour/
 │   ├── users.ts                  # Roles and disabling: the rules (pure, tested) and setRole()/setDisabled()/setPermission()
 │   ├── downloads.ts, download-rules.ts  # Downloads: search results, starting and following torrents; the rules (pure, tested)
 │   ├── prowlarr.ts, qbittorrent.ts      # Clients for the search service and the torrent client
+│   ├── bulk-upload-rules.ts      # Bulk upload: guess movie/TV labels from file names, group files, find problems (pure, tested)
+│   ├── upload-client.ts          # Browser: sendFile(), the chunked upload both forms use
 │   ├── uploads.ts, upload-rules.ts      # Chunked uploads into a season folder; the rules (pure, tested)
 │   ├── permissions.ts            # The permissions (pure, tested): hasPermission(), who may change whose
 │   ├── rate-limit.ts             # In-memory attempt counters for sign-in/code endpoints (429 + Retry-After)
@@ -172,13 +174,15 @@ in and its sessions are revoked). Owner-only routes call `requireOwner()` from
 `lib/users.ts`, which refuses to demote or disable the last owner or to disable
 yourself.
 
-Permissions (`lib/permissions.ts`): four switches per person, stored as columns on
-`users`: `manageUsers`, `download`, `upload` (all off by default) and `createParties`
+Permissions (`lib/permissions.ts`): five switches per person, stored as columns on
+`users`: `manageUsers`, `download`, `upload`, `bulkUpload` (all off by default) and `createParties`
 (on by default). Owners always have all of them. **A route behind a permission starts
 with `requirePermission('<key>')`** (`lib/auth.ts`); server pages read
 `menu.permissions` from `requireViewer()`, client pages `me.permissions` from `useMe()`.
 Never check the columns directly. Permissions are granted on `/users`: nobody changes
-their own or an owner's, and only owners grant `manageUsers`.
+their own or an owner's, and only owners grant `manageUsers`. `upload` and `bulkUpload` open
+different forms on `/upload` but use the same routes, which accept either. The library has no
+movie type: bulk upload stores a movie as `<Title>/Season 1/<Title>.<ext>`.
 
 Other people only ever see a user through `toPublicUser()` (`lib/profile.ts`): never
 return a `User` row, or an email address, from a route someone else can call. Passwords
@@ -302,7 +306,7 @@ kept. Restore with `tools/restore-db.sh`; runbook on the wiki's Home Server page
 | `/api/downloads/search?q=` | GET | Needs `download`: `{ results, indexers }`; results carry an id, never a link; `indexers` says which answered |
 | `/api/downloads/status` | GET | Needs `download`: indexer names, torrent client connection, speed, free space |
 | `/api/downloads` | GET/POST, DELETE `/[id]` | Needs `download`: list; start `{ resultId, showName, season }`; cancel or clear |
-| `/api/uploads` | POST | Needs `upload`: open an upload `{ showName, season, fileName, size }` |
+| `/api/uploads` | POST | Needs `upload` or `bulkUpload`: open an upload `{ showName, season, fileName, size }` |
 | `/api/uploads/[id]` | GET/PUT/POST/DELETE | Bytes received; next chunk (`?offset=`, raw body); finish; cancel |
 | `/api/hls/[...path]` | GET | `<video>/master.m3u8`, `playlist.m3u8`, `segmentNNN.ts`, `a<N>/...` (audio track N), `progress` |
 | `/api/tracks/[...path]` | GET | Audio tracks and subtitles of an episode |

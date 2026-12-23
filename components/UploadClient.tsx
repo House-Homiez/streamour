@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { seasonError, showFolderError } from '@/lib/download-rules';
 import { UPLOAD_ACCEPT, uploadFileNameError, uploadSizeError } from '@/lib/upload-rules';
 import { formatBytes } from '@/lib/format';
+import { Refused, sendFile } from '@/lib/upload-client';
 
 type ItemState = 'waiting' | 'uploading' | 'done' | 'failed' | 'cancelled';
 
@@ -17,90 +18,6 @@ interface Item {
 
 const INPUT =
   'h-11 px-3 bg-gray-800 border border-gray-700 rounded-lg text-sm text-gray-50 focus:outline-none focus:border-red-500 min-w-0';
-
-class Refused extends Error {}
-
-async function readError(response: Response): Promise<string> {
-  try {
-    return (await response.json()).error ?? `The server answered ${response.status}`;
-  } catch {
-    return `The server answered ${response.status}`;
-  }
-}
-
-/**
- * Sends one file in chunks. A failed chunk is retried, a chunk the web server
- * finds too large is halved, and after any hiccup the browser asks the server
- * how much it has and carries on from there.
- */
-async function sendFile(
-  file: File,
-  showName: string,
-  season: number,
-  signal: AbortSignal,
-  onProgress: (sent: number) => void
-): Promise<void> {
-  const open = await fetch('/api/uploads', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ showName, season, fileName: file.name, size: file.size }),
-    signal,
-  });
-  if (!open.ok) throw new Refused(await readError(open));
-  const { id } = (await open.json()) as { id: string };
-  const url = `/api/uploads/${id}`;
-
-  try {
-    let chunkSize = 4 * 1024 * 1024;
-    let offset = 0;
-    let failures = 0;
-    while (offset < file.size) {
-      let response: Response | null = null;
-      try {
-        response = await fetch(`${url}?offset=${offset}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/octet-stream' },
-          body: file.slice(offset, offset + chunkSize),
-          signal,
-        });
-      } catch (error) {
-        if (signal.aborted) throw error;
-      }
-      if (response?.ok) {
-        offset = ((await response.json()) as { received: number }).received;
-        failures = 0;
-        onProgress(offset);
-        continue;
-      }
-      if (response?.status === 413 && chunkSize > 256 * 1024) {
-        chunkSize = Math.floor(chunkSize / 2);
-        continue;
-      }
-      if (response && [401, 403, 404].includes(response.status)) {
-        throw new Refused(await readError(response));
-      }
-      failures += 1;
-      if (failures > 6) {
-        throw new Refused(response ? await readError(response) : 'The connection keeps dropping');
-      }
-      await new Promise(resolve => setTimeout(resolve, 1000 * failures));
-      // Find out where the server is before trying again.
-      const status = await fetch(url, { signal }).catch(() => null);
-      if (status?.ok) {
-        offset = ((await status.json()) as { received: number }).received;
-        onProgress(offset);
-      } else if (status?.status === 404) {
-        throw new Refused(await readError(status));
-      }
-    }
-    const finish = await fetch(url, { method: 'POST', signal });
-    if (!finish.ok) throw new Refused(await readError(finish));
-  } catch (error) {
-    // Don't leave half a file on the server.
-    void fetch(url, { method: 'DELETE' }).catch(() => {});
-    throw error;
-  }
-}
 
 export default function UploadClient({ showNames }: { showNames: string[] }) {
   const [showName, setShowName] = useState('');
@@ -148,7 +65,7 @@ export default function UploadClient({ showNames }: { showNames: string[] }) {
       if (item.state !== 'waiting' || controller.signal.aborted) continue;
       update(item.key, { state: 'uploading', message: null });
       try {
-        await sendFile(item.file, showName, seasonNumber, controller.signal, sent => update(item.key, { sent }));
+        await sendFile(item.file, { showName, season: seasonNumber, fileName: item.file.name }, controller.signal, sent => update(item.key, { sent }));
         update(item.key, { state: 'done', sent: item.file.size });
       } catch (error) {
         if (controller.signal.aborted) {

@@ -157,13 +157,14 @@ export async function requireOwner(): Promise<AuthSession | NextResponse> {
 /**
  * For routes behind a permission (lib/permissions.ts): the session, or the
  * response to return as-is (401 when not signed in, 403 without the permission).
+ * With several keys, any one of them is enough.
  */
-export async function requirePermission(key: PermissionKey): Promise<AuthSession | NextResponse> {
+export async function requirePermission(...keys: PermissionKey[]): Promise<AuthSession | NextResponse> {
   const auth = await requireSession();
   if (auth instanceof NextResponse) {
     return auth;
   }
-  if (!hasPermission(auth.user, key)) {
+  if (!keys.some(key => hasPermission(auth.user, key))) {
     return NextResponse.json({ error: "You don't have permission to do that" }, { status: 403 });
   }
   return auth;

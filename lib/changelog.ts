@@ -12,6 +12,18 @@ export interface ChangelogEntry {
 // Newest first. The first entry's version is the current site version.
 export const changelog: ChangelogEntry[] = [
   {
+    version: '3.2.0',
+    date: '2026-12-22',
+    title: 'Upload everything at once',
+    changes: {
+      added: [
+        'Bulk upload, on the Upload page: choose files for many movies and shows together, check how each one is labelled, and upload them all in one go',
+        'Titles, years, shows and seasons are filled in from the file names; several files can be labelled at once, and subtitles and pictures stay with their video',
+        'A new permission on the Users page, "Can bulk upload", decides which members may use it (owners always can)',
+      ],
+    },
+  },
+  {
     version: '3.1.0',
     date: '2026-12-22',
     title: 'Take it with you',
