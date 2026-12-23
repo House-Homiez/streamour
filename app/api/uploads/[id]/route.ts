@@ -12,11 +12,11 @@ function failure(error: unknown, fallback: string): NextResponse {
   return jsonError(fallback, 500);
 }
 
-// Every method needs "can upload shows", and the upload must be your own.
+// Every method needs "can upload shows" or "can bulk upload", and the upload must be your own.
 
 // GET: how many bytes the server has, to resume after a dropped connection.
 export async function GET(_request: NextRequest, { params }: Context) {
-  const auth = await requirePermission('upload');
+  const auth = await requirePermission('upload', 'bulkUpload');
   if (auth instanceof NextResponse) return auth;
   try {
     return NextResponse.json(await uploadProgress((await params).id, auth.user.id));
@@ -27,7 +27,7 @@ export async function GET(_request: NextRequest, { params }: Context) {
 
 // PUT ?offset=N with the raw bytes as the body: the next chunk of the file.
 export async function PUT(request: NextRequest, { params }: Context) {
-  const auth = await requirePermission('upload');
+  const auth = await requirePermission('upload', 'bulkUpload');
   if (auth instanceof NextResponse) return auth;
   const offset = Number(request.nextUrl.searchParams.get('offset'));
   if (!Number.isInteger(offset) || offset < 0) return jsonError('Invalid offset');
@@ -44,7 +44,7 @@ export async function PUT(request: NextRequest, { params }: Context) {
 
 // POST: the file is complete; move it into the library.
 export async function POST(_request: NextRequest, { params }: Context) {
-  const auth = await requirePermission('upload');
+  const auth = await requirePermission('upload', 'bulkUpload');
   if (auth instanceof NextResponse) return auth;
   try {
     await finishUpload((await params).id, auth.user.id);
@@ -56,7 +56,7 @@ export async function POST(_request: NextRequest, { params }: Context) {
 
 // DELETE: give up; what was received is deleted.
 export async function DELETE(_request: NextRequest, { params }: Context) {
-  const auth = await requirePermission('upload');
+  const auth = await requirePermission('upload', 'bulkUpload');
   if (auth instanceof NextResponse) return auth;
   try {
     await abortUpload((await params).id, auth.user.id);

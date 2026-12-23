@@ -1,18 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { hasPermission, permissionChangeError, permissionsOf, PERMISSIONS } from './permissions';
 
-const base = { canManageUsers: false, canDownload: false, canUpload: false, canCreateParties: true };
+const base = { canManageUsers: false, canDownload: false, canUpload: false, canBulkUpload: false, canCreateParties: true };
 const owner = { id: 'o1', role: 'OWNER' as const, ...base, canCreateParties: false };
 const member = { id: 'm1', role: 'MEMBER' as const, ...base };
 const manager = { id: 'm2', role: 'MEMBER' as const, ...base, canManageUsers: true };
 
 describe('hasPermission', () => {
   it('gives owners everything, whatever their columns say', () => {
-    expect(permissionsOf(owner)).toEqual({ manageUsers: true, download: true, upload: true, createParties: true });
+    expect(permissionsOf(owner)).toEqual({ manageUsers: true, download: true, upload: true, bulkUpload: true, createParties: true });
   });
 
   it('gives a new member only watch parties', () => {
-    expect(permissionsOf(member)).toEqual({ manageUsers: false, download: false, upload: false, createParties: true });
+    expect(permissionsOf(member)).toEqual({ manageUsers: false, download: false, upload: false, bulkUpload: false, createParties: true });
     for (const permission of PERMISSIONS) {
       expect(hasPermission(member, permission.key)).toBe(permission.default);
     }
@@ -38,6 +38,7 @@ describe('permissionChangeError', () => {
   it('lets a manager change the ordinary permissions of other members', () => {
     expect(permissionChangeError(manager, member, 'download')).toBeNull();
     expect(permissionChangeError(manager, member, 'upload')).toBeNull();
+    expect(permissionChangeError(manager, member, 'bulkUpload')).toBeNull();
     expect(permissionChangeError(manager, member, 'createParties')).toBeNull();
   });
 

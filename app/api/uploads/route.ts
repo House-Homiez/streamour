@@ -4,9 +4,9 @@ import { jsonError, readJsonObject } from '@/lib/http';
 import { createUpload, UploadError } from '@/lib/uploads';
 
 // POST { showName, season, fileName, size }: open an upload of one file into
-// "<showName>/Season <season>/". Needs "can upload shows".
+// "<showName>/Season <season>/". Needs "can upload shows" or "can bulk upload".
 export async function POST(request: NextRequest) {
-  const auth = await requirePermission('upload');
+  const auth = await requirePermission('upload', 'bulkUpload');
   if (auth instanceof NextResponse) return auth;
   const body = await readJsonObject(request);
   if (!body) return jsonError('Invalid request');
