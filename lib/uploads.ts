@@ -10,9 +10,12 @@ import { randomBytes } from 'crypto';
 import fs from 'fs/promises';
 import path from 'path';
 import { savePathFor, seasonError, showFolderError } from './download-rules';
+import { forgetLibraryScan } from './library';
 import { getWritableMediaDir } from './media-path';
 import { driveSpace, forgetStorageReport } from './storage';
 import { hasRoomFor, isInside } from './storage-rules';
+import { isTitleType, type TitleType } from './title-types';
+import { labelNewTitle } from './titles';
 import { MAX_CHUNK_BYTES, uploadFileNameError, uploadSizeError } from './upload-rules';
 
 export class UploadError extends Error {
@@ -34,6 +37,9 @@ interface UploadSession {
   userId: string;
   partPath: string;
   targetPath: string;
+  /** The title it goes into, and what the uploader says that is. */
+  showName: string;
+  type: TitleType | null;
   size: number;
   /** Appends run one after another, never interleaved. */
   queue: Promise<unknown>;
@@ -70,7 +76,7 @@ async function sweep(partsDir: string): Promise<void> {
 /** Starts an upload of one file into "<show>/Season <n>/<fileName>". */
 export async function createUpload(
   userId: string,
-  input: { showName: unknown; season: unknown; fileName: unknown; size: unknown }
+  input: { showName: unknown; type?: unknown; season: unknown; fileName: unknown; size: unknown }
 ): Promise<{ id: string }> {
   const dir = getWritableMediaDir();
   if (!dir) throw new UploadError('Uploads are not set up on this server', 503);
@@ -88,7 +94,7 @@ export async function createUpload(
     throw new UploadError('That is not a place in the library');
   }
   if (await exists(targetPath)) {
-    throw new UploadError('That season already has a file with this name', 409);
+    throw new UploadError('The library already has a file with this name there', 409);
   }
 
   const partsDir = path.join(dir, '.uploads');
@@ -105,6 +111,8 @@ export async function createUpload(
     userId,
     partPath,
     targetPath,
+    showName: input.showName as string,
+    type: isTitleType(input.type) ? input.type : null,
     size: input.size as number,
     queue: Promise.resolve(),
     touchedAt: Date.now(),
@@ -176,12 +184,14 @@ export async function finishUpload(id: string, userId: string): Promise<void> {
   for (const folder of [path.dirname(seasonDir), seasonDir]) {
     if (folder.startsWith(dir + path.sep)) await fs.chmod(folder, 0o777).catch(() => {});
   }
+  // Before the file is in place, while a new title still counts as new.
+  if (session.type) await labelNewTitle(session.showName, session.type);
   try {
     // link() fails if the name is taken, unlike rename(), which would replace it.
     await fs.link(session.partPath, session.targetPath);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
-      throw new UploadError('That season already has a file with this name', 409);
+      throw new UploadError('The library already has a file with this name there', 409);
     }
     throw error;
   }
@@ -189,6 +199,7 @@ export async function finishUpload(id: string, userId: string): Promise<void> {
   await fs.unlink(session.partPath).catch(() => {});
   sessions.delete(id);
   forgetStorageReport();
+  forgetLibraryScan();
 }
 
 /** Without a chunk for this long, an upload no longer counts as going on. */

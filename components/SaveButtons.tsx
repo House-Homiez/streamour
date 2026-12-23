@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react';
 import { CloseIcon, DownloadIcon } from './icons';
 import { Button } from './ui';
-import { formatBytes } from '@/lib/format';
+import { formatBytes, plural } from '@/lib/format';
 import { saveEpisodeUrl, saveSeasonsUrl } from '@/lib/save-rules';
 
 export interface SavableSeason {
@@ -15,7 +15,6 @@ export interface SavableSeason {
 const BIG_BUTTON =
   'inline-flex items-center justify-center gap-2 h-11 px-4 rounded-lg bg-gray-800 hover:bg-gray-700 text-sm font-semibold whitespace-nowrap transition-colors';
 
-const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 /** Saves one episode to the viewer's device. A plain link, so it works without script. */
 export function SaveEpisodeLink({

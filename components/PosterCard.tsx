@@ -2,6 +2,7 @@ import Link from 'next/link';
 import FriendStack from './FriendStack';
 import { imageSrcSet, imageUrl } from '@/lib/images';
 import type { ShowCard } from '@/lib/catalog';
+import { sizeLabel } from '@/lib/title-types';
 
 /** A poster with no image yet: the show's name on a tinted block. */
 export function PosterFallback({ name }: { name: string }) {
@@ -23,7 +24,7 @@ export default function PosterCard({
   eager = false,
 }: {
   card: ShowCard;
-  /** A line under the name instead of the season count. */
+  /** A line under the name instead of the season count (or "Movie"). */
   note?: string;
   className?: string;
   /** Load the image at once (the first cards on screen). */
@@ -61,7 +62,7 @@ export default function PosterCard({
       <span className="flex items-center gap-2 mt-0.5 text-xs text-gray-400">
         {card.rating && <span className="text-rec font-semibold">★ {card.rating.average.toFixed(1)}</span>}
         <span className="truncate">
-          {note ?? `${card.seasonCount} season${card.seasonCount === 1 ? '' : 's'}`}
+          {note || sizeLabel(card.type, card.seasonCount)}
         </span>
       </span>
       {card.friends.length > 0 && (

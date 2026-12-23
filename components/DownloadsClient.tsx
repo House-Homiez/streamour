@@ -2,10 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BrowseIcon, CheckIcon, ClockIcon, DownloadIcon, ShieldIcon } from './icons';
+import TypePicker from './TypePicker';
 import { StatTile } from './ui';
 import { api, errorMessage } from '@/lib/api-client';
-import { guessShowAndSeason, seasonError, showFolderError, type DownloadPhase } from '@/lib/download-rules';
+import { guessRelease } from '@/lib/bulk-upload-rules';
+import { seasonError, showFolderError, type DownloadPhase } from '@/lib/download-rules';
 import { formatBytes } from '@/lib/format';
+import { TITLE_TYPES, type LibraryTitle, type TitleType } from '@/lib/title-types';
 
 interface SearchResult {
   id: string;
@@ -21,7 +24,7 @@ interface DownloadRow {
   id: string;
   title: string;
   showName: string;
-  season: number;
+  season: number | null;
   requestedBy: string;
   phase: DownloadPhase;
   problem: string | null;
@@ -106,29 +109,33 @@ const INPUT =
 const BUTTON =
   'inline-flex items-center justify-center h-11 px-4 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors disabled:opacity-50';
 
-/** The "which show and season is this?" step under a search result. */
+/** The "what is this, and where does it go?" step under a search result. */
 function StartForm({
   result,
-  showNames,
+  titles,
   onStarted,
   onCancel,
 }: {
   result: SearchResult;
-  showNames: string[];
+  titles: LibraryTitle[];
   onStarted: () => void;
   onCancel: () => void;
 }) {
-  const guess = guessShowAndSeason(result.title, showNames);
-  const [showName, setShowName] = useState(guess.showName);
-  const [season, setSeason] = useState(String(guess.season));
+  const [guess] = useState(() => guessRelease(result.title, titles.map(title => title.name)));
+  const [showName, setShowName] = useState(guess.title);
+  const [chosenType, setChosenType] = useState<TitleType>(guess.kind);
+  const [season, setSeason] = useState(guess.season);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const isNew = !showNames.includes(showName);
+  // A title the library has keeps its type; a new one is what the person says.
+  const existing = titles.find(title => title.name === showName);
+  const type = existing?.type ?? chosenType;
+  const { hasSeasons, noun } = TITLE_TYPES[type];
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    const seasonNumber = Number(season);
-    const problem = showFolderError(showName) ?? seasonError(season.trim() === '' ? NaN : seasonNumber);
+    const seasonNumber = !hasSeasons ? 1 : season.trim() === '' ? NaN : Number(season);
+    const problem = showFolderError(showName) ?? seasonError(seasonNumber);
     if (problem) {
       setError(problem);
       return;
@@ -136,7 +143,7 @@ function StartForm({
     setBusy(true);
     setError(null);
     try {
-      await api('/api/downloads', { method: 'POST', body: { resultId: result.id, showName, season: seasonNumber } });
+      await api('/api/downloads', { method: 'POST', body: { resultId: result.id, showName, type, season: seasonNumber } });
       onStarted();
     } catch (err) {
       setError(errorMessage(err));
@@ -146,9 +153,10 @@ function StartForm({
 
   return (
     <form onSubmit={submit} className="mt-3 rounded-lg bg-gray-950 ring-1 ring-gray-800 p-3 sm:p-4">
-      <div className="flex flex-wrap items-end gap-3">
+      <TypePicker value={type} onChange={setChosenType} disabled={busy || existing !== undefined} />
+      <div className="mt-3 flex flex-wrap items-end gap-3">
         <label className="flex-1 min-w-[12rem] text-xs text-gray-400">
-          Show
+          {hasSeasons ? 'Show' : 'Title'}
           <input
             value={showName}
             onChange={event => setShowName(event.target.value)}
@@ -157,15 +165,17 @@ function StartForm({
             className={`${INPUT} mt-1 w-full text-gray-50`}
           />
         </label>
-        <label className="w-24 text-xs text-gray-400">
-          Season
-          <input
-            value={season}
-            onChange={event => setSeason(event.target.value)}
-            inputMode="numeric"
-            className={`${INPUT} mt-1 w-full text-gray-50`}
-          />
-        </label>
+        {hasSeasons && (
+          <label className="w-24 text-xs text-gray-400">
+            Season
+            <input
+              value={season}
+              onChange={event => setSeason(event.target.value)}
+              inputMode="numeric"
+              className={`${INPUT} mt-1 w-full text-gray-50`}
+            />
+          </label>
+        )}
         <button type="submit" disabled={busy} className={`${BUTTON} bg-red-600 hover:bg-red-700 text-white`}>
           {busy ? 'Starting…' : 'Start download'}
         </button>
@@ -174,8 +184,12 @@ function StartForm({
         </button>
       </div>
       <p className="mt-2 text-xs text-gray-400">
-        {isNew ? 'A new show will be created with this name. ' : 'Adds to the show already in the library. '}
-        Episodes are saved to <span className="text-gray-200">{showName || '…'} / Season {season || '…'}</span>.
+        {existing ? `Adds to the ${noun} already in the library. ` : `A new ${noun} will be created with this name. `}
+        {hasSeasons && (
+          <>
+            Episodes are saved to <span className="text-gray-200">{showName || '…'} / Season {season || '…'}</span>.
+          </>
+        )}
       </p>
       {error && <p className="mt-2 text-sm text-red-400">{error}</p>}
     </form>
@@ -191,7 +205,8 @@ function DownloadCard({ row, onRemove }: { row: DownloadRow; onRemove: (row: Dow
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-semibold">
-              {row.showName} · Season {row.season}
+              {row.showName}
+              {row.season !== null && ` · Season ${row.season}`}
             </span>
             <span className={`text-[11px] font-bold uppercase tracking-wide rounded-full px-2 py-0.5 ${PHASE_BADGE[row.phase]}`}>
               {finished ? 'In the library' : PHASE_TEXT[row.phase]}
@@ -215,7 +230,7 @@ function DownloadCard({ row, onRemove }: { row: DownloadRow; onRemove: (row: Dow
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={percent}
-            aria-label={`${row.showName} season ${row.season}`}
+            aria-label={row.season !== null ? `${row.showName} season ${row.season}` : row.showName}
           >
             <div className={`h-full ${row.phase === 'error' ? 'bg-red-500' : 'bg-red-600'}`} style={{ width: `${percent}%` }} />
           </div>
@@ -234,7 +249,7 @@ function DownloadCard({ row, onRemove }: { row: DownloadRow; onRemove: (row: Dow
   );
 }
 
-export default function DownloadsClient({ showNames }: { showNames: string[] }) {
+export default function DownloadsClient({ titles }: { titles: LibraryTitle[] }) {
   const [query, setQuery] = useState('');
   const [searching, setSearching] = useState(false);
   const [results, setResults] = useState<SearchResult[] | null>(null);
@@ -337,7 +352,7 @@ export default function DownloadsClient({ showNames }: { showNames: string[] }) 
   return (
     <div className="space-y-9">
       <datalist id="download-show-names">
-        {showNames.map(name => (
+        {titles.map(({ name }) => (
           <option key={name} value={name} />
         ))}
       </datalist>
@@ -389,7 +404,7 @@ export default function DownloadsClient({ showNames }: { showNames: string[] }) 
 
       <section aria-labelledby="downloads-search">
         <h2 id="downloads-search" className="text-lg font-bold mb-3">
-          Find a show
+          Find a movie or show
         </h2>
         <form onSubmit={search} className="flex gap-2" role="search">
           <span className="relative flex-1 min-w-0">
@@ -402,8 +417,8 @@ export default function DownloadsClient({ showNames }: { showNames: string[] }) 
               type="search"
               value={query}
               onChange={event => setQuery(event.target.value)}
-              placeholder="Show name, for example: space cats season 2"
-              aria-label="Search for a show to download"
+              placeholder="A name, for example: space cats season 2"
+              aria-label="Search for a movie or show to download"
               className="w-full h-12 pl-10 pr-3 bg-gray-900 border border-gray-700 rounded-lg text-sm focus:outline-none focus:border-gray-400"
             />
           </span>
@@ -494,7 +509,7 @@ export default function DownloadsClient({ showNames }: { showNames: string[] }) 
                     {picked === result.id && (
                       <StartForm
                         result={result}
-                        showNames={showNames}
+                        titles={titles}
                         onCancel={() => setPicked(null)}
                         onStarted={() => {
                           setPicked(null);
@@ -520,7 +535,7 @@ export default function DownloadsClient({ showNames }: { showNames: string[] }) 
           !listError && <p className="text-sm text-gray-400">Loading…</p>
         ) : active.length === 0 ? (
           <p className="text-sm text-gray-400 rounded-xl bg-gray-900 ring-1 ring-gray-800 p-4">
-            Nothing is downloading. Search above to add a show.
+            Nothing is downloading. Search above to add a movie or show.
           </p>
         ) : (
           <ul className="space-y-3">

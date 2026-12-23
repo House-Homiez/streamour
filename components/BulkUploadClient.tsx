@@ -7,13 +7,13 @@ import {
   labelProblems,
   seasonOf,
   targetFileName,
-  type TitleKind,
   type TitleLabel,
 } from '@/lib/bulk-upload-rules';
 import { formatBytes } from '@/lib/format';
 import { Refused, sendFile } from '@/lib/upload-client';
 import { UPLOAD_ACCEPT, uploadSizeError } from '@/lib/upload-rules';
 import FreeSpace from './FreeSpace';
+import TypePicker from './TypePicker';
 import { CloseIcon } from './icons';
 import { Button } from './ui';
 
@@ -38,32 +38,6 @@ const INPUT =
 
 const fileKey = (file: File) => `${file.name}:${file.size}`;
 const totalSize = (files: File[]) => files.reduce((sum, file) => sum + file.size, 0);
-
-function KindPicker({ value, onChange, disabled }: { value: TitleKind | null; onChange: (kind: TitleKind) => void; disabled?: boolean }) {
-  return (
-    <div role="group" aria-label="Movie or TV show" className="inline-flex p-1 rounded-lg bg-gray-800">
-      {(
-        [
-          ['movie', 'Movie'],
-          ['tv', 'TV show'],
-        ] as const
-      ).map(([kind, label]) => (
-        <button
-          key={kind}
-          type="button"
-          aria-pressed={value === kind}
-          disabled={disabled}
-          onClick={() => onChange(kind)}
-          className={`h-8 px-3 rounded-md text-sm font-medium whitespace-nowrap transition-colors disabled:opacity-60 ${
-            value === kind ? 'bg-gray-100 text-gray-950' : 'text-gray-300 hover:text-white'
-          }`}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 export default function BulkUploadClient({ showNames, freeBytes }: { showNames: string[]; freeBytes: number | null }) {
   const [items, setItems] = useState<Item[]>([]);
@@ -162,6 +136,7 @@ export default function BulkUploadClient({ showNames, freeBytes }: { showNames: 
           if (arrived.includes(file.name)) continue;
           const target = {
             showName: item.label.title.trim(),
+            type: item.label.kind,
             season: seasonOf(item.label),
             fileName: targetFileName(item.label, item.files[0].name, file.name),
           };
@@ -271,7 +246,7 @@ export default function BulkUploadClient({ showNames, freeBytes }: { showNames: 
             <>
               <div className="flex flex-wrap items-center gap-3">
                 <span className="text-sm text-gray-400">Label as</span>
-                <KindPicker
+                <TypePicker
                   value={selected.every(item => item.label.kind === selected[0].label.kind) ? selected[0].label.kind : null}
                   onChange={kind => relabel(item => item.selected, { kind })}
                 />
@@ -361,7 +336,7 @@ export default function BulkUploadClient({ showNames, freeBytes }: { showNames: 
                 </p>
               ) : (
                 <div className="mt-3 flex flex-wrap items-center gap-3">
-                  <KindPicker
+                  <TypePicker
                     value={item.label.kind}
                     disabled={locked}
                     onChange={kind => relabel(other => other.key === item.key, { kind })}

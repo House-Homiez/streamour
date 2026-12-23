@@ -3,10 +3,12 @@ import AppShell from '@/components/AppShell';
 import { PosterFallback } from '@/components/PosterCard';
 import { StartPartyButton } from '@/components/ShowActions';
 import { recentShows } from '@/lib/activity';
+import { episodeKeyFromVideoPath } from '@/lib/episode-key';
 import { episodeKeysOf } from '@/lib/library';
 import { showsWithPosters } from '@/lib/posters';
 import { imageUrl } from '@/lib/images';
 import { listPartiesFor } from '@/lib/party';
+import { factsAbout, mainVideo, TITLE_TYPES, videoPlace } from '@/lib/title-types';
 import { requireViewer } from '@/lib/viewer';
 
 export const dynamic = 'force-dynamic';
@@ -20,14 +22,19 @@ export default async function PartiesPage() {
     recentShows(user.id, 100),
   ]);
 
-  // Each show starts at the episode you were last on, else its first one.
-  // Shows you watched most recently come first.
+  // Each show starts at the episode you were last on, else its first one; a movie at the
+  // movie. What you watched most recently come first.
   const lastEpisode = new Map(recent.map(row => [row.showName, row]));
   const startable = shows
     .map(show => {
       const keys = episodeKeysOf(show);
       const last = lastEpisode.get(show.name);
-      const episodeKey = last && keys.includes(last.episodeKey) ? last.episodeKey : keys[0];
+      const main = mainVideo(show.name, show.seasons.flatMap(season => season.episodes));
+      const episodeKey = !TITLE_TYPES[show.type].hasSeasons
+        ? (main && episodeKeyFromVideoPath(main.path)) ?? keys[0]
+        : last && keys.includes(last.episodeKey)
+          ? last.episodeKey
+          : keys[0];
       return { show, episodeKey, lastWatched: last?.lastWatchedAt.getTime() ?? 0 };
     })
     .filter(entry => entry.episodeKey)
@@ -58,7 +65,7 @@ export default async function PartiesPage() {
                   </span>
                   <span className="block mt-2 font-semibold truncate">{party.showName}</span>
                   <span className="block text-sm text-gray-400 truncate">
-                    {party.seasonName} · {party.episodeName}
+                    {party.place}
                   </span>
                   <span className="block text-xs text-gray-500 mt-2">
                     {party.isHost ? 'You are the host' : `Hosted by ${party.hostName}`}
@@ -103,7 +110,8 @@ export default async function PartiesPage() {
                   <span className="min-w-0 flex-1">
                     <span className="block font-semibold text-sm truncate">{show.name}</span>
                     <span className="block text-xs text-gray-400 truncate">
-                      {seasonName} · {fileName.replace(/\.(mkv|mp4)$/i, '')}
+                      {videoPlace(factsAbout(show, show.type), seasonName, fileName.replace(/\.(mkv|mp4)$/i, '')) ||
+                        TITLE_TYPES[show.type].label}
                     </span>
                   </span>
                   <StartPartyButton episodeKey={episodeKey} label="Start" size="sm" tone="primary" />
@@ -113,7 +121,7 @@ export default async function PartiesPage() {
           </ul>
         )}
         <p className="text-xs text-gray-500 mt-3">
-          You can also start one from any episode: the screen icon next to it, or on the video while you watch.
+          You can also start one from any movie or episode: the screen icon next to it, or on the video while you watch.
         </p>
       </section>
     </AppShell>

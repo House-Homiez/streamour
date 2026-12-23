@@ -18,6 +18,6 @@ export async function PUT(request: NextRequest) {
   const target = await existingTarget(body.targetKey);
   if (!target) return jsonError('Nothing to rate there', 404);
 
-  await setRating(auth.user.id, target.targetKey, body.score as number | null);
+  await setRating(auth.user.id, target, body.score as number | null);
   return NextResponse.json({ success: true });
 }

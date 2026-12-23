@@ -10,23 +10,28 @@ import { getCacheDir } from './cache';
 import { db } from './db';
 import { scanLibrary, type Show } from './library';
 import { parseUploadedPoster, uploadedPosterUrl } from './poster-rules';
+import type { TitleType } from './title-types';
+import { storedTypes, typeOf } from './titles';
 
 export interface ShowWithPoster extends Show {
+  type: TitleType;
   /** The poster from the media files, even when `thumbnail` is another one or none. */
   originalPoster: string | null;
 }
 
-/** The library, with `thumbnail` being the poster to show. */
+/** The library, with what each title is and `thumbnail` being the poster to show. */
 export async function showsWithPosters(): Promise<ShowWithPoster[]> {
-  const [shows, rows] = await Promise.all([
+  const [shows, rows, types] = await Promise.all([
     scanLibrary(),
     db.showPoster.findMany({ select: { showName: true, version: true } }),
+    storedTypes(),
   ]);
   const chosen = new Map(rows.map(row => [row.showName, row.version]));
   return shows.map(show => {
     const version = chosen.get(show.name);
     return {
       ...show,
+      type: typeOf(show, types),
       originalPoster: show.thumbnail,
       // No row: the original. A row without a version: an owner removed it.
       thumbnail: version === undefined ? show.thumbnail : version && uploadedPosterUrl(show.name, version),

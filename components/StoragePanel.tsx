@@ -3,14 +3,14 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { api, errorMessage } from '@/lib/api-client';
-import { formatBytes } from '@/lib/format';
-import { percentLabel, type StorageReport, type StorageShow } from '@/lib/storage-rules';
+import { formatBytes, plural } from '@/lib/format';
+import { percentLabel, type StorageEpisode, type StorageReport, type StorageShow } from '@/lib/storage-rules';
+import { TITLE_TYPES, type TitleType } from '@/lib/title-types';
 import { ChevronRightIcon, TrashIcon } from './icons';
 import { Button, Card, Notice } from './ui';
 
 const FIRST_SHOWS = 8;
 
-const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
 const episodesOf = (show: StorageShow) => show.seasons.reduce((sum, season) => sum + season.episodes.length, 0);
 
 /** What the confirmation is about. */
@@ -114,7 +114,16 @@ function Row({
   );
 }
 
-export default function StoragePanel({ report, canDelete }: { report: StorageReport; canDelete: boolean }) {
+export default function StoragePanel({
+  report,
+  types,
+  canDelete,
+}: {
+  report: StorageReport;
+  /** What each title is, by name. */
+  types: Record<string, TitleType>;
+  canDelete: boolean;
+}) {
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
   const [opened, setOpened] = useState<Set<string>>(new Set());
@@ -177,8 +186,22 @@ export default function StoragePanel({ report, canDelete }: { report: StorageRep
       <ul className={`mt-5 border-t border-gray-800 divide-y divide-gray-800 ${refreshing ? 'opacity-60' : ''}`}>
         {shows.map(show => {
           const episodes = episodesOf(show);
-          const contents = `${plural(show.seasons.length, 'season')}, ${plural(episodes, 'episode')}`;
-          // A film is one video: nothing to open.
+          const type = TITLE_TYPES[types[show.key] ?? 'tv'];
+          const contents = type.hasSeasons
+            ? `${plural(show.seasons.length, 'season')}, ${plural(episodes, 'episode')}`
+            : plural(episodes, 'video');
+          const videoRow = (episode: StorageEpisode, level: 1 | 2, what: string) => (
+            <li key={episode.key}>
+              <Row
+                level={level}
+                name={episode.name}
+                bytes={episode.bytes}
+                copyBytes={episode.copyBytes}
+                onDelete={askFor({ key: episode.key, title: episode.name, contents: what, bytes: episode.bytes + episode.copyBytes })}
+              />
+            </li>
+          );
+          // One video: nothing to open.
           const single = episodes === 1;
           const open = opened.has(show.key);
           return (
@@ -186,7 +209,7 @@ export default function StoragePanel({ report, canDelete }: { report: StorageRep
               <Row
                 level={0}
                 name={show.key}
-                detail={single ? undefined : contents}
+                detail={single ? type.label : `${type.label} · ${contents}`}
                 bytes={show.bytes}
                 copyBytes={show.copyBytes}
                 open={open}
@@ -194,11 +217,16 @@ export default function StoragePanel({ report, canDelete }: { report: StorageRep
                 onDelete={askFor({
                   key: show.key,
                   title: show.key,
-                  contents: single ? 'the video' : `the whole show: ${contents}`,
+                  contents: single ? 'the video' : `the whole ${type.noun}: ${contents}`,
                   bytes: show.bytes + show.copyBytes,
                 })}
               />
-              {!single && open && (
+              {!single && open && !type.hasSeasons && (
+                <ul className="pb-2">
+                  {show.seasons.flatMap(season => season.episodes.map(episode => videoRow(episode, 1, `one video of ${show.key}`)))}
+                </ul>
+              )}
+              {!single && open && type.hasSeasons && (
                 <ul className="pb-2">
                   {show.seasons.map(season => (
                     <li key={season.key}>
@@ -219,22 +247,7 @@ export default function StoragePanel({ report, canDelete }: { report: StorageRep
                       />
                       {opened.has(season.key) && (
                         <ul>
-                          {season.episodes.map(episode => (
-                            <li key={episode.key}>
-                              <Row
-                                level={2}
-                                name={episode.name}
-                                bytes={episode.bytes}
-                                copyBytes={episode.copyBytes}
-                                onDelete={askFor({
-                                  key: episode.key,
-                                  title: episode.name,
-                                  contents: `one episode of ${show.key}, ${season.name}`,
-                                  bytes: episode.bytes + episode.copyBytes,
-                                })}
-                              />
-                            </li>
-                          ))}
+                          {season.episodes.map(episode => videoRow(episode, 2, `one episode of ${show.key}, ${season.name}`))}
                         </ul>
                       )}
                     </li>

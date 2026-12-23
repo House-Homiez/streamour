@@ -1,5 +1,7 @@
 // Browser: sends files to /api/uploads. Shared by the two upload forms.
 
+import type { TitleType } from './title-types';
+
 /** The server said no, with a reason to show. */
 export class Refused extends Error {}
 
@@ -18,7 +20,7 @@ async function readError(response: Response): Promise<string> {
  */
 export async function sendFile(
   file: File,
-  target: { showName: string; season: number; fileName: string },
+  target: { showName: string; type: TitleType; season: number; fileName: string },
   signal: AbortSignal,
   onProgress: (sent: number) => void
 ): Promise<void> {

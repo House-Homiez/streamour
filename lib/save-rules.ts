@@ -18,9 +18,11 @@ export function saveSeasonsUrl(showName: string, seasonNames: readonly string[])
 /**
  * What an episode's file is called on the viewer's device. Episode files are often just
  * "01 - Pilot.mkv", so the show and season go in front; a film's own name is enough.
+ * `seasonName` is null for a title without seasons.
  */
-export function episodeFileName(showName: string, seasonName: string, fileName: string, onlyEpisode: boolean): string {
-  return onlyEpisode ? fileName : `${showName} - ${seasonName} - ${fileName}`;
+export function episodeFileName(showName: string, seasonName: string | null, fileName: string, onlyEpisode: boolean): string {
+  if (onlyEpisode || (seasonName === null && fileName.startsWith(showName))) return fileName;
+  return [showName, seasonName, fileName].filter(Boolean).join(' - ');
 }
 
 /** `Show.zip` for everything, otherwise with the seasons in it. */

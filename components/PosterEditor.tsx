@@ -31,7 +31,7 @@ const EXPLANATION: Record<PosterState, string> = {
   uploaded: 'This poster was uploaded here.',
   original: 'This poster came with the media files. Removing it only hides it, so you can bring it back.',
   hidden: 'The poster that came with the media files is hidden.',
-  none: 'This show has no poster yet.',
+  none: 'There is no poster yet.',
 };
 
 /** Owners: a button on the show's poster that opens a dialog to upload, remove or restore it. */

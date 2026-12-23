@@ -5,6 +5,9 @@ describe('names of saved files', () => {
   it('puts the show and season in front of an episode, but leaves a film alone', () => {
     expect(episodeFileName('Show', 'Season 1', '01 - Pilot.mkv', false)).toBe('Show - Season 1 - 01 - Pilot.mkv');
     expect(episodeFileName('Film 2019', 'Season 1', 'Film 2019.mp4', true)).toBe('Film 2019.mp4');
+    // A movie with more than one video has no season to mention.
+    expect(episodeFileName('Film 2019', null, 'Film 2019.mp4', false)).toBe('Film 2019.mp4');
+    expect(episodeFileName('Film 2019', null, 'Bloopers.mp4', false)).toBe('Film 2019 - Bloopers.mp4');
   });
 
   it('says which seasons a ZIP holds', () => {

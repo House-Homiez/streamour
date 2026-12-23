@@ -8,6 +8,8 @@ import type { User } from '@prisma/client';
 import { db } from './db';
 import { getMediaDir } from './media-path';
 import type { TargetInfo } from './targets';
+import { isTitleType, TITLE_TYPES } from './title-types';
+import { factsOf, labelNewTitle, titleFacts } from './titles';
 import {
   DOWNLOAD_TAG_PREFIX,
   EMPTY_TAG,
@@ -138,15 +140,23 @@ export class DownloadError extends Error {
   }
 }
 
-/** Starts downloading a search result into `<show>/Season <n>/`. */
+/**
+ * Starts downloading a search result into `<show>/Season <n>/` (season 1 for a movie).
+ * `type` is what a new title is; one the library has keeps its own.
+ */
 export async function startDownload(
   user: Pick<User, 'id'>,
   resultId: unknown,
   showName: unknown,
-  season: unknown
+  type: unknown,
+  wantedSeason: unknown
 ): Promise<{ id: string }> {
   const nameError = showFolderError(showName);
   if (nameError) throw new DownloadError(nameError);
+  if (type !== undefined && !isTitleType(type)) throw new DownloadError('Choose what this is');
+  const known = await factsOf(showName as string);
+  const kind = TITLE_TYPES[known?.type ?? type ?? 'tv'];
+  const season = kind.hasSeasons ? wantedSeason : 1;
   const numberError = seasonError(season);
   if (numberError) throw new DownloadError(numberError);
   const entry = typeof resultId === 'string' ? remembered.get(resultId) : undefined;
@@ -173,6 +183,7 @@ export async function startDownload(
     await db.download.delete({ where: { id: download.id } }).catch(() => {});
     throw error;
   }
+  if (type) await labelNewTitle(showName as string, type);
   // A .torrent file's contents are known at once; a magnet link's arrive a
   // little later. Tidy now, and again until it has happened.
   await tidyAll().catch(() => {});
@@ -214,7 +225,8 @@ export interface DownloadRow {
   id: string;
   title: string;
   showName: string;
-  season: number;
+  /** Null for a movie. */
+  season: number | null;
   requestedBy: string;
   phase: DownloadPhase;
   /** What went wrong, when the phase is 'error'. */
@@ -240,11 +252,14 @@ export async function listDownloads(): Promise<DownloadRow[]> {
     if (id) byId.set(id, torrent);
   }
   if (byId.size === 0) return [];
-  const rows = await db.download.findMany({
-    where: { id: { in: [...byId.keys()] } },
-    include: { user: { select: { displayName: true } } },
-    orderBy: { createdAt: 'desc' },
-  });
+  const [rows, titles] = await Promise.all([
+    db.download.findMany({
+      where: { id: { in: [...byId.keys()] } },
+      include: { user: { select: { displayName: true } } },
+      orderBy: { createdAt: 'desc' },
+    }),
+    titleFacts(),
+  ]);
   return rows.map(row => {
     const torrent = byId.get(row.id)!;
     const empty = hasTag(torrent.tags, EMPTY_TAG);
@@ -253,7 +268,7 @@ export async function listDownloads(): Promise<DownloadRow[]> {
       id: row.id,
       title: row.title,
       showName: row.showName,
-      season: row.season,
+      season: TITLE_TYPES[titles.get(row.showName)?.type ?? 'tv'].hasSeasons ? row.season : null,
       requestedBy: row.user.displayName,
       phase,
       problem: empty ? 'There is no video in this torrent' : phase === 'error' ? 'The download failed' : null,

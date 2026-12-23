@@ -3,19 +3,24 @@ import { notFound } from 'next/navigation';
 import AppShell from '@/components/AppShell';
 import { FriendFace, friendStatusText } from '@/components/FriendStack';
 import { PosterFallback } from '@/components/PosterCard';
+import MovieDetails from '@/components/MovieDetails';
 import PosterEditor from '@/components/PosterEditor';
 import { SaveEpisodeLink, SaveSeasonsButton } from '@/components/SaveButtons';
 import { ListButton, RecommendButton, StartPartyButton } from '@/components/ShowActions';
-import ShowEpisodes, { type EpisodeRow } from '@/components/ShowEpisodes';
+import ShowEpisodes from '@/components/ShowEpisodes';
+import TypeEditor from '@/components/TypeEditor';
+import type { VideoRow } from '@/components/VideoList';
 import { CommentIcon, PlayIcon } from '@/components/icons';
 import { recommendedNames } from '@/lib/activity';
 import { buildCatalog, watchUrl } from '@/lib/catalog';
 import { db } from '@/lib/db';
 import { episodeKeyFromVideoPath } from '@/lib/episode-key';
+import { plural } from '@/lib/format';
 import { imageSrcSet, imageUrl } from '@/lib/images';
 import { posterState } from '@/lib/poster-rules';
 import { episodeSizes } from '@/lib/save';
 import { showSocial } from '@/lib/social';
+import { factsAbout, mainVideo, sizeLabel, TITLE_TYPES, videoPlace } from '@/lib/title-types';
 import { requireViewer } from '@/lib/viewer';
 
 export const dynamic = 'force-dynamic';
@@ -48,34 +53,48 @@ export default async function ShowPage({
   ]);
   const progress = new Map(progressRows.map(row => [row.episodeKey, row]));
 
-  const allEpisodes = show.seasons.flatMap(season =>
-    season.episodes.map(episode => ({ season, episode, episodeKey: episodeKeyFromVideoPath(episode.path) ?? '' }))
+  const { hasSeasons } = TITLE_TYPES[show.type];
+  const allEpisodes = show.seasons.flatMap((season, seasonIndex) =>
+    season.episodes.map((episode, index) => ({
+      name: episode.name,
+      season,
+      episode,
+      episodeKey: episodeKeyFromVideoPath(episode.path) ?? '',
+      bytes: sizes[seasonIndex][index],
+    }))
   );
-  // What the big button plays: the episode in progress, else the first one.
-  const current = allEpisodes.find(entry => entry.episodeKey === lastPlayed?.episodeKey) ?? allEpisodes[0];
-  const resuming = Boolean(lastPlayed && current?.episodeKey === lastPlayed.episodeKey);
+  // What the big button plays: the episode in progress, else the first one. For a movie
+  // always the movie, also after watching something from its bonus features.
+  const current = hasSeasons
+    ? (allEpisodes.find(entry => entry.episodeKey === lastPlayed?.episodeKey) ?? allEpisodes[0])
+    : mainVideo(show.name, allEpisodes);
+  const resuming = hasSeasons
+    ? Boolean(lastPlayed && current?.episodeKey === lastPlayed.episodeKey)
+    : Boolean(current && progress.has(current.episodeKey));
 
   // The season shown: ?season=N, else the one being watched, else the first.
   const wanted = Number(Array.isArray(query.season) ? query.season[0] : query.season);
   const seasonIndex =
     Number.isInteger(wanted) && wanted >= 1 && wanted <= show.seasons.length
       ? wanted - 1
-      : Math.max(0, show.seasons.indexOf(current?.season));
+      : Math.max(0, show.seasons.findIndex(entry => entry === current?.season));
   const season = show.seasons[seasonIndex];
 
-  const title = (seasonName: string, episodeName: string) => `${show.name} - ${seasonName} - ${episodeName}`;
-  const episodes: EpisodeRow[] = (season?.episodes ?? []).map((episode, index) => {
-    const episodeKey = episodeKeyFromVideoPath(episode.path) ?? '';
-    const row = progress.get(episodeKey);
+  const facts = factsAbout(show, show.type);
+  const hrefOf = ({ season, episode }: (typeof allEpisodes)[number]) =>
+    watchUrl(episode.path, [show.name, videoPlace(facts, season.name, episode.name)].filter(Boolean).join(' · '));
+  const rowOf = (entry: (typeof allEpisodes)[number]): VideoRow => {
+    const row = progress.get(entry.episodeKey);
     return {
-      name: episode.name,
-      href: watchUrl(episode.path, title(season.name, episode.name)),
-      episodeKey,
-      bytes: sizes[seasonIndex][index],
-      thumbnail: episode.thumbnail ?? null,
+      name: entry.name,
+      href: hrefOf(entry),
+      episodeKey: entry.episodeKey,
+      bytes: entry.bytes,
+      thumbnail: entry.episode.thumbnail ?? null,
       percent: row && row.durationS > 0 ? Math.min(100, (row.positionS / row.durationS) * 100) : null,
     };
-  });
+  };
+  const currentPercent = current ? rowOf(current).percent : null;
 
   const commentTotal = Object.values(social.commentCounts).reduce((sum, count) => sum + count, 0);
 
@@ -107,8 +126,8 @@ export default async function ShowPage({
         <div className="min-w-0 self-center sm:self-end">
           <h1 className="text-2xl sm:text-4xl font-extrabold leading-tight">{show.name}</h1>
           <p className="text-gray-400 mt-2 text-sm">
-            {card.seasonCount} season{card.seasonCount === 1 ? '' : 's'} · {card.episodeCount} episode
-            {card.episodeCount === 1 ? '' : 's'}
+            {sizeLabel(show.type, card.seasonCount)}
+            {hasSeasons && ` · ${plural(card.episodeCount, 'episode')}`}
             {card.rating ? (
               <>
                 {' · '}
@@ -129,14 +148,14 @@ export default async function ShowPage({
               ))}
             </p>
           )}
-
+          {menu.role === 'OWNER' && <TypeEditor showName={show.name} type={show.type} />}
         </div>
 
         <div className="min-w-0 col-span-2 sm:col-span-1 sm:col-start-2">
           {current && (
             <div className="flex flex-wrap gap-2.5">
               <Link
-                href={watchUrl(current.episode.path, title(current.season.name, current.episode.name))}
+                href={hrefOf(current)}
                 className="inline-flex items-center justify-center gap-2 h-11 px-5 rounded-lg bg-red-600 hover:bg-red-700 font-semibold text-sm transition-colors"
               >
                 <PlayIcon /> {resuming ? 'Resume' : 'Play'}
@@ -150,8 +169,8 @@ export default async function ShowPage({
               >
                 <CommentIcon /> {commentTotal > 0 ? `${commentTotal} comment${commentTotal === 1 ? '' : 's'}` : 'Rate & comment'}
               </a>
-              {allEpisodes.length === 1 ? (
-                <SaveEpisodeLink episodeKey={current.episodeKey} name={current.episode.name} bytes={sizes[0][0]} big />
+              {allEpisodes.length === 1 || !hasSeasons ? (
+                <SaveEpisodeLink episodeKey={current.episodeKey} name={current.name} bytes={current.bytes} big />
               ) : (
                 <SaveSeasonsButton
                   showName={show.name}
@@ -165,7 +184,10 @@ export default async function ShowPage({
               )}
             </div>
           )}
-          {current && (
+          {!hasSeasons && resuming && currentPercent !== null && currentPercent >= 1 && (
+            <p className="text-sm text-gray-400 mt-2.5">{Math.round(currentPercent)}% watched</p>
+          )}
+          {hasSeasons && current && (
             <p className="text-sm text-gray-400 mt-2.5">
               {resuming ? 'You were on' : 'Starts with'} {current.season.name} · {current.episode.name}
             </p>
@@ -190,12 +212,21 @@ export default async function ShowPage({
         </div>
       </div>
 
-      {season && (
+      {!hasSeasons && (
+        <MovieDetails
+          showName={show.name}
+          others={allEpisodes.filter(entry => entry !== current).map(rowOf)}
+          canParty={menu.permissions.createParties}
+          initialSocial={social}
+          viewer={{ displayName: menu.displayName, avatarUrl: menu.avatarUrl }}
+        />
+      )}
+      {hasSeasons && season && (
         <ShowEpisodes
           key={season.name}
           showName={show.name}
           seasonName={season.name}
-          episodes={episodes}
+          episodes={allEpisodes.filter(entry => entry.season === season).map(rowOf)}
           canParty={menu.permissions.createParties}
           initialSocial={social}
           viewer={{ displayName: menu.displayName, avatarUrl: menu.avatarUrl }}

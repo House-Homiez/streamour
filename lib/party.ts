@@ -9,6 +9,8 @@ import { db } from './db';
 import { getSession } from './auth';
 import { parseEpisodeKey } from './episode-key';
 import { episodeKeysOf, findShow, nextEpisodeKey } from './library';
+import { TITLE_TYPES, videoPlace } from './title-types';
+import { factsOf, titleFacts } from './titles';
 import { avatarUrl } from './profile';
 import { dropRoom, getLastAction, onlineMembers, publish, setLastAction } from './party-hub';
 import {
@@ -57,6 +59,8 @@ export interface PartySnapshot {
   showName: string;
   seasonName: string;
   episodeName: string;
+  /** Which of the title's videos it is, "Season 1 · 01 - Pilot". Empty for a movie. */
+  place: string;
   videoPath: string;
   playback: Playback;
   /** Server clock when this snapshot was made, to line the browser's clock up. */
@@ -114,6 +118,7 @@ export async function buildSnapshot(party: Party): Promise<PartySnapshot> {
   });
   const online = onlineMembers(party.id);
   const info = parseEpisodeKey(party.episodeKey);
+  const facts = info ? await factsOf(info.showName) : undefined;
   return {
     id: party.id,
     code: party.code,
@@ -121,6 +126,7 @@ export async function buildSnapshot(party: Party): Promise<PartySnapshot> {
     showName: info?.showName ?? '',
     seasonName: info?.seasonName ?? '',
     episodeName: info?.episodeName ?? '',
+    place: info ? videoPlace(facts, info.seasonName, info.episodeName) : '',
     videoPath: info?.videoPath ?? '',
     playback: playbackOf(party),
     serverNow: Date.now(),
@@ -354,7 +360,8 @@ async function switchEpisode(party: Party, episodeKey: string, note: string): Pr
   await touchParty(party, { episodeKey, paused: true, positionS: 0, stateAt: new Date() });
   const info = parseEpisodeKey(episodeKey);
   setLastAction(party.id, note);
-  await postMessage(party.id, null, `Now showing: ${info?.seasonName} · ${info?.episodeName}`);
+  const place = info ? videoPlace(await factsOf(info.showName), info.seasonName, info.episodeName) : '';
+  await postMessage(party.id, null, `Now showing: ${place || info?.showName}`);
   await broadcastState(party.id);
 }
 
@@ -363,10 +370,10 @@ export async function changeEpisode(actor: PartyActor, episodeKey: unknown): Pro
   const episode = await existingEpisode(episodeKey);
   const current = parseEpisodeKey(actor.party.episodeKey);
   if (!episode || episode.showName !== current?.showName) {
-    throw new PartyError('Pick an episode of the show this room is watching', 400);
+    throw new PartyError('Pick something from the title this room is watching', 400);
   }
   if (episode.episodeKey === actor.party.episodeKey) return;
-  await switchEpisode(actor.party, episode.episodeKey, `${memberName(actor.member)} changed the episode`);
+  await switchEpisode(actor.party, episode.episodeKey, `${memberName(actor.member)} changed the video`);
 }
 
 /**
@@ -377,6 +384,8 @@ export async function advanceAfterEnd(actor: PartyActor, endedKey: unknown): Pro
   if (endedKey !== actor.party.episodeKey) return;
   const info = parseEpisodeKey(actor.party.episodeKey);
   const show = info ? await findShow(info.showName) : null;
+  const facts = show ? await factsOf(show.name) : undefined;
+  if (facts && !TITLE_TYPES[facts.type].playsOn) return;
   const next = show ? nextEpisodeKey(show, actor.party.episodeKey) : null;
   if (!next) return;
   const claimed = await db.party.updateMany({
@@ -443,21 +452,27 @@ export async function closeParty(actor: PartyActor): Promise<void> {
 
 /** Open rooms the user hosts or has joined, newest first. */
 export async function listPartiesFor(userId: string) {
-  const memberships = await db.partyMember.findMany({
-    where: { userId, removedAt: null, party: { closedAt: null } },
-    include: { party: { include: { host: { select: { displayName: true } }, _count: { select: { members: true } } } } },
-    orderBy: { joinedAt: 'desc' },
-    take: 50,
-  });
+  const [memberships, titles] = await Promise.all([
+    db.partyMember.findMany({
+      where: { userId, removedAt: null, party: { closedAt: null } },
+      include: { party: { include: { host: { select: { displayName: true } }, _count: { select: { members: true } } } } },
+      orderBy: { joinedAt: 'desc' },
+      take: 50,
+    }),
+    titleFacts(),
+  ]);
   return memberships
     .filter(m => isPartyOpen(m.party))
     .map(m => {
       const info = parseEpisodeKey(m.party.episodeKey);
+      const facts = info ? titles.get(info.showName) : undefined;
       return {
         id: m.party.id,
         showName: info?.showName ?? '',
-        seasonName: info?.seasonName ?? '',
-        episodeName: info?.episodeName ?? '',
+        // Which video it is, or for a movie just that.
+        place: info
+          ? videoPlace(facts, info.seasonName, info.episodeName) || TITLE_TYPES[facts?.type ?? 'tv'].label
+          : '',
         hostName: m.party.host.displayName,
         isHost: m.party.hostId === userId,
         online: onlineMembers(m.party.id).size,

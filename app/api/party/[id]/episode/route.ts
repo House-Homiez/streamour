@@ -4,6 +4,8 @@ import { findShow } from '@/lib/library';
 import { changeEpisode } from '@/lib/party';
 import { parseEpisodeKey, episodeKeyFromVideoPath } from '@/lib/episode-key';
 import { partyErrorResponse, requirePartyManager, requirePartyMember } from '@/lib/party-route';
+import { TITLE_TYPES } from '@/lib/title-types';
+import { factsOf } from '@/lib/titles';
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -16,7 +18,9 @@ export async function GET(_request: NextRequest, { params }: Params) {
 
   const info = parseEpisodeKey(actor.party.episodeKey);
   const show = info ? await findShow(info.showName) : null;
+  const facts = show ? await factsOf(show.name) : undefined;
   return NextResponse.json({
+    hasSeasons: TITLE_TYPES[facts?.type ?? 'tv'].hasSeasons,
     seasons: (show?.seasons ?? []).map(season => ({
       name: season.name,
       episodes: season.episodes.flatMap(episode => {

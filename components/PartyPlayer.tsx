@@ -303,14 +303,14 @@ export default function PartyPlayer({
               <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
             </svg>
             <p className="font-semibold mb-2">
-              {convertProgress !== null ? 'Getting this episode ready…' : 'Loading the episode…'}
+              {convertProgress !== null ? 'Getting this video ready…' : 'Loading the video…'}
             </p>
             {convertProgress !== null && (
               <>
                 <div className="w-full bg-gray-700 rounded-full h-2 mb-2">
                   <div className="bg-red-600 h-2 rounded-full transition-all" style={{ width: `${convertProgress}%` }} />
                 </div>
-                <p className="text-sm text-gray-400">{convertProgress}% · the first play of an episode takes a little longer</p>
+                <p className="text-sm text-gray-400">{convertProgress}% · the first play of a video takes a little longer</p>
               </>
             )}
           </div>
