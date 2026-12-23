@@ -12,6 +12,17 @@ export interface ChangelogEntry {
 // Newest first. The first entry's version is the current site version.
 export const changelog: ChangelogEntry[] = [
   {
+    version: '3.1.0',
+    date: '2026-12-22',
+    title: 'Take it with you',
+    changes: {
+      added: [
+        'A download button on every episode saves the original video file to your device',
+        'Download at the top of a show lets you pick one or more seasons and saves them as one ZIP, with subtitle files included; it shows the size first and asks again before downloading every season',
+      ],
+    },
+  },
+  {
     version: '3.0.1',
     date: '2026-12-22',
     title: 'Large MP4 videos',

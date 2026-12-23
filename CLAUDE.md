@@ -76,6 +76,8 @@ streamour/
 │   ├── party.ts                  # Watch party rooms, members, guests, chat, snapshots
 │   ├── party-hub.ts              # In-memory live connections per room (SSE fan-out, presence)
 │   ├── file-stream.ts            # fileStream(): a byte range of a file, sent in small pieces (never buffer a video)
+│   ├── save.ts, save-rules.ts    # Saving videos to the viewer's device: which files; names, links, ranges (pure, tested)
+│   ├── zip-stream.ts             # zipStream(): an uncompressed ZIP made while it is sent, with its size known up front
 │   ├── media-access.ts           # requireMediaAccess(): members, or a party guest inside their room's show
 │   ├── api-client.ts             # Browser: api() JSON fetch helper for pages
 │   ├── auth.ts                   # Sessions: getSession(), requireSession(), createSession(), ensureOwner()
@@ -191,7 +193,12 @@ public in `middleware.ts`; **every party route must start with `requirePartyMemb
 or `requirePartyManager()`** (`lib/party-route.ts`), except the join screen's GET and
 `join`. Guests are identified by the `party_guest` cookie and have no session.
 
-**Any route that serves media or facts about a media file calls
+**Two different "downloads":** `/downloads`, `lib/downloads.ts` and the `download` permission
+fetch new shows onto the server. Saving a video to your own device is `/api/save/*`,
+`lib/save.ts` and `components/SaveButtons.tsx`; every member may, party guests may not, so
+those routes use `requireSession()`.
+
+**Any other route that serves media or facts about a media file calls
 `requireMediaAccess(segments)`** (`lib/media-access.ts`) instead of `requireSession()`:
 it lets members through, and guests only inside the show their room is playing.
 
@@ -285,6 +292,8 @@ kept. Restore with `tools/restore-db.sh`; runbook on the wiki's Home Server page
 | `/api/me/settings` | GET/PUT | Volume, subtitle position and sync |
 | `/api/me/import-legacy` | POST | One-time import of a browser's old `localStorage` data |
 | `/api/health` | GET | Public; 200 when the app is up and can reach the database |
+| `/api/save/episode?key=` | GET | Members only: an episode's original file as a download (resumable) |
+| `/api/save/seasons?show=&season=` | GET | Members only: seasons as one ZIP (`season` repeats) |
 | `/api/media/[...path]` | GET/HEAD | Serve media files (range support) |
 | `/api/img/[...path]?w=` | GET | A poster or thumbnail as a JPEG at 160, 320, 480 or 720 wide |
 | `/api/me/watchlist`, `/api/me/recommendations` | PUT | `{ showName, saved }` / `{ showName, recommended }` |
